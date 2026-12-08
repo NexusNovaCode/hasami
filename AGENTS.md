@@ -2,6 +2,10 @@
 
 This file is for an agent working **with** Hasami to edit a user's video, and for an agent working **on** Hasami's code.
 
+## Setting Hasami up
+
+[docs/SUPPORT.md](docs/SUPPORT.md) says what is used, what CI tests, and what is only wired. Untested does not mean unsupported: run `hasami doctor --json`, fix what it reports, prove it with one small run, and tell the user what you did. Do not stop just because a platform or tool is not marked as used.
+
 ## Editing a video with Hasami
 
 Read [`skills/hasami/SKILL.md`](skills/hasami/SKILL.md). It is the whole procedure: create a project, read the transcript and the style, write `plan.json`, `hasami apply`, read the check, look at the contact sheet, report. The craft rules are in [`knowledge/`](knowledge/).

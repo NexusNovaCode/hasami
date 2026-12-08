@@ -172,6 +172,7 @@ Five starter styles ship in [`styles/`](styles/): `talking-head-short`, `punchy-
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | Connecting an AI, a transcriber and a voice. What leaves your computer. |
 | [docs/AUTOMATE.md](docs/AUTOMATE.md) | Running a locked style on its own, and posting through official APIs. |
 | [docs/PLAN.md](docs/PLAN.md) | The `edit.json` format. |
+| [docs/SUPPORT.md](docs/SUPPORT.md) | What is tested on which platform and with which tools. |
 | [AGENTS.md](AGENTS.md) | For AI agents driving Hasami. |
 
 ## Limits
@@ -182,7 +183,7 @@ Being clear about what 0.1 is not:
 - **Seeing depends on your AI.** Every editor gets the transcript, your words, file names and measurements. Hasami also hands over pictures: sheets of frames from your footage and the current cut, and the exact frame each note is about with your marked area boxed. A model that can look at pictures uses them (wired for Claude Code and Codex CLI; run once with Claude Code so far). One that cannot still works from the rest, and asks ("where are you in the frame?").
 - **Voices.** Out of the box the only voice is your computer's own, which is plain. One command (`hasami voice setup`) or one button (Voice, on the home page) installs Kokoro, a free, open voice model that sounds natural and runs on your computer. ElevenLabs, Fish Audio, Google Cloud and OpenAI voices work with your own key; they are wired from their documentation and not yet run by the authors. Your own recording always wins.
 - **Pictures.** Scenes are shot in a lit 3D room with a small set of built-in objects (a chip, a phone, a server, cubes, a coin, an orb, a globe, a network, bars). It does not model arbitrary real things, people or places. For those add a photo, footage, a Blender render or a generated shot: **Tools** in the app lists what is installed and gives you a request to hand to your AI. Hasami does not post anywhere.
-- **Tested so far:** on Windows, with Claude Code as the editor (Antigravity with Gemini 4 Neon answers and lists its models; a whole video with it is not yet run), faster-whisper for speech and the Windows voice, on short test recordings and short explainers. Other providers and platforms, references by link or creator name, and your own command as the editor are wired but not yet proven. Reports are welcome.
+- **Tested so far:** whole videos on Windows with Claude Code, faster-whisper and Kokoro. CI runs the tests on Linux, macOS and Windows. Other AI tools, voices and transcribers are wired from their documentation but not yet proven. [docs/SUPPORT.md](docs/SUPPORT.md) has the full table. Reports are welcome.
 - **Quality follows the model.** A strong model cuts for story; a small local one mostly trims.
 - **Word times are approximate.** Cuts are padded to stay off words, and the check flags the ones that are not. Listen to the joins.
 

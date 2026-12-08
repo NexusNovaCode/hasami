@@ -7,7 +7,9 @@ description: Edit video by notes with the Hasami CLI. Use when the user wants a 
 
 Hasami is a video engine with no AI of its own. You do the thinking; it does the cutting. You write a small JSON plan, `hasami apply` validates it, renders a draft and runs a finish check. The user watches and gives notes; you write the next plan.
 
-If the `hasami` command is not found, tell the user: `npm install -g hasami` (or run it from a clone with `node bin/hasami.js`). It needs ffmpeg and, to hear speech, `pip install faster-whisper`. `hasami doctor` shows what is missing.
+If the `hasami` command is not found, install it from the repository: `git clone https://github.com/NexusNovaCode/hasami.git`, then `npm link` inside it (or run `node bin/hasami.js` from the clone). It needs ffmpeg (on macOS, `brew install ffmpeg-full`) and, to hear speech, `pip install faster-whisper`. `hasami doctor --json` shows what is missing.
+
+Some platforms and tools are wired but not yet proven: see `docs/SUPPORT.md` in the repository. That is not a reason to stop. Fix what `hasami doctor` reports, try one small run, and tell the user what you did.
 
 ## The loop
 
