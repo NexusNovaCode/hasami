@@ -103,7 +103,9 @@ Three themes, switched from the palette icon in the top bar: Fuji (wisteria viol
 hasami
 ```
 
-The video in the centre with the timeline underneath (what was kept of your footage, the cut, pictures, words, your notes). On the right, your notes and the chat with the editor, plus the finish check, your style and your files. While a version is being built you see each step, and you can keep leaving notes.
+The video in the centre with the timeline underneath (what was kept of your footage, the cut, pictures, words, your notes). On the right, your notes and the chat with the editor, plus the finish check, your style and your files.
+
+![The editor: the video in the centre, scenes and words on the timeline, the chat with the editor on the right](docs/media/editor.png) While a version is being built you see each step, and you can keep leaving notes.
 
 ### The command line
 
