@@ -4,12 +4,51 @@
   "description": "Edit video by leaving notes. An open-source editing engine that learns your taste: give it footage and a reference, review the cut, type or say what to change.",
   "type": "module",
   "license": "MIT",
-  "bin": { "hasami": "bin/hasami.js" },
-  "engines": { "node": ">=22" },
-  "files": ["bin", "src", "ui", "scripts", "scenes", "capabilities", "styles", "knowledge", "skills", "docs", ".claude-plugin", "AGENTS.md", "README.md", "LICENSE", "CHANGELOG.md"],
+  "author": "NexusNovaCode",
+  "homepage": "https://github.com/NexusNovaCode/hasami#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NexusNovaCode/hasami.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NexusNovaCode/hasami/issues"
+  },
+  "bin": {
+    "hasami": "bin/hasami.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "bin",
+    "src",
+    "ui",
+    "scripts",
+    "scenes",
+    "capabilities",
+    "styles",
+    "knowledge",
+    "skills",
+    "docs",
+    ".claude-plugin",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "start": "node bin/hasami.js",
     "test": "node --test"
   },
-  "keywords": ["video", "editor", "ai", "ffmpeg", "agent", "claude-code", "codex", "captions", "vibe-editing"]
+  "keywords": [
+    "video",
+    "editor",
+    "ai",
+    "ffmpeg",
+    "agent",
+    "claude-code",
+    "codex",
+    "captions",
+    "vibe-editing"
+  ]
 }

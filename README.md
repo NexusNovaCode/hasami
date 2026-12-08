@@ -1,6 +1,13 @@
 # Hasami
 
+[![CI](https://github.com/NexusNovaCode/hasami/actions/workflows/ci.yml/badge.svg)](https://github.com/NexusNovaCode/hasami/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node 22+](https://img.shields.io/badge/node-%3E%3D22-339933)
+![Dependencies: none](https://img.shields.io/badge/dependencies-0-brightgreen)
+
 **Edit video by leaving notes.**
+
+![Hasami home screen: one box to describe the video, drop footage or point at a reference](docs/media/home-violet.png)
 
 Give Hasami your footage and a video you love. It makes a cut. You watch it and say what to change, typed or spoken, the way a director gives notes: "cut this, I repeat myself", "punch in here", "captions bigger, always". It makes the next version. Every note that is about your taste becomes a rule in your style, so the next video starts closer and you say less each time.
 
@@ -13,7 +20,7 @@ footage + a reference + a sentence  →  a cut  →  your notes  →  the next c
 - **No timeline to learn.** You never drag a clip. You watch and react.
 - **Your taste, in files you own.** A style is a folder of plain text: `STYLE.md`, `style.json`, `LESSONS.md`. Read it, edit it, share it, put it in git.
 - **It starts above zero.** Hasami ships the craft rules for what makes a cut hold attention (the hook, the story, pace, captions, sound) and checks every version against them. You add taste on top.
-- **Use the AI you already pay for.** Claude Code, Codex CLI, Gemini CLI, OpenCode, a local model with Ollama, or an API key. Hasami finds what is installed.
+- **Use the AI you already pay for.** Claude Code, Codex CLI, Antigravity, OpenCode, a local model with Ollama, or an API key. Hasami finds what is installed.
 - **Local.** Your footage never leaves your computer. No account, no upload, no telemetry.
 - **Free and open source.** MIT.
 
@@ -24,7 +31,7 @@ footage + a reference + a sentence  →  a cut  →  your notes  →  the next c
 You need [Node.js](https://nodejs.org) 22 or newer and [ffmpeg](https://ffmpeg.org). Videos made from words alone also use Chrome, Edge or Chromium, which you almost certainly have.
 
 ```bash
-git clone https://github.com/OWNER/hasami.git
+git clone https://github.com/NexusNovaCode/hasami.git
 cd hasami
 npm link            # adds the "hasami" command. No dependencies are installed.
 hasami doctor    # shows what it found: ffmpeg, a transcriber, a voice, your AI tools
@@ -79,6 +86,15 @@ How it talks to them: for each message it runs that AI's own official program on
 
 Google moved personal accounts from Gemini CLI to Antigravity, so with a personal Google account choose Antigravity.
 
+## Themes
+
+Three themes, switched from the palette icon in the top bar: Fuji (wisteria violet), Momiji (maple red) and Sakura (cherry rose).
+
+<p>
+  <img src="docs/media/home-red.png" width="49%" alt="Momiji theme">
+  <img src="docs/media/home-sakura.png" width="49%" alt="Sakura theme">
+</p>
+
 ## Three ways to use it
 
 ### The app
@@ -87,7 +103,7 @@ Google moved personal accounts from Gemini CLI to Antigravity, so with a persona
 hasami
 ```
 
-A player, your notes on the left, the timeline underneath (what was kept of your footage, the cut, pictures, words, your notes), and the editor's explanation, the finish check and your style on the right. While a version is being built you see each step, and you can keep leaving notes.
+The video in the centre with the timeline underneath (what was kept of your footage, the cut, pictures, words, your notes). On the right, your notes and the chat with the editor, plus the finish check, your style and your files. While a version is being built you see each step, and you can keep leaving notes.
 
 ### The command line
 
@@ -113,7 +129,7 @@ hasami install-skill                    # Claude Code (use --target codex | agen
 
 Then say: *"Use hasami to make a 30-second vertical clip from talk.mp4."* The agent reads the transcript, writes the plan, and Hasami renders and checks it. See [AGENTS.md](AGENTS.md).
 
-Claude Code users can also add this repository as a plugin marketplace: `/plugin marketplace add OWNER/hasami`.
+Claude Code users can also add this repository as a plugin marketplace: `/plugin marketplace add NexusNovaCode/hasami`.
 
 ## How it works
 
@@ -135,7 +151,7 @@ The model only ever sees text and returns a plan. It never touches your files; e
 
 ## Your style
 
-Four starter styles ship in [`styles/`](styles/): `talking-head-short`, `punchy-short`, `wide-talk` and `clean-cut`. They are starting points. A style is yours when it carries your lessons.
+Five starter styles ship in [`styles/`](styles/): `talking-head-short`, `punchy-short`, `wide-talk`, `clean-cut` and `explainer`. They are starting points. A style is yours when it carries your lessons.
 
 - Add a reference: Hasami measures its cut rate, pace, length, loudness and opening, and writes your `STYLE.md` from the numbers and from what you say you like about it. It never copies the reference's content.
 - Every style declares five things: the first frame and line, what the viewer knows by second 10, the loops, the payoff, and the feeling and pace.
@@ -171,6 +187,10 @@ Being clear about what 0.1 is not:
 ## Contributing
 
 Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The most useful contributions are a style you built (with its lessons), a provider you tested, and a craft rule with the evidence behind it.
+
+## Security
+
+Please report a vulnerability privately, not in an issue: see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
