@@ -58,6 +58,36 @@ const MIME = {
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
 };
+// The app's own pages may load only the app's own scripts and files.
+const UI_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+// A file from a project is data, never a page: nothing in it may run.
+const FILE_CSP = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox";
+// Project files the app shows inline. Anything else is sent as a download.
+const INLINE_MEDIA = new Set([
+  '.mp4',
+  '.mov',
+  '.webm',
+  '.mkv',
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+  '.mp3',
+  '.wav',
+  '.m4a',
+]);
 
 // One job at a time per project. Events are kept so a page that opens mid-job can catch up.
 const jobs = new Map();
@@ -166,6 +196,7 @@ function send(res, status, data, headers = {}) {
     'content-type': typeof data === 'string' ? 'text/plain; charset=utf-8' : 'application/json',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
+    'content-security-policy': FILE_CSP,
     ...headers,
   });
   res.end(body);
@@ -208,7 +239,9 @@ async function saveStream(req, file) {
   }
 }
 
-function serveFile(req, res, file) {
+// `ui` marks the app's own files. Everything else (project files, the voice sample) is data:
+// shown inline only when it is media the app plays or shows, otherwise sent as a download.
+function serveFile(req, res, file, { ui = false } = {}) {
   let st;
   try {
     st = fs.statSync(file);
@@ -216,13 +249,17 @@ function serveFile(req, res, file) {
     return send(res, 404, { error: 'Not found' });
   }
   if (!st.isFile()) return send(res, 404, { error: 'Not found' });
-  const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
+  const ext = path.extname(file).toLowerCase();
+  const inline = ui || INLINE_MEDIA.has(ext);
+  const type = (inline && MIME[ext]) || 'application/octet-stream';
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
   const base = {
     'content-type': type,
     'accept-ranges': 'bytes',
     'cache-control': 'no-cache',
     'x-content-type-options': 'nosniff',
+    'content-security-policy': ui ? UI_CSP : FILE_CSP,
+    ...(inline ? {} : { 'content-disposition': 'attachment' }),
   };
   if (range) {
     const start = range[1] ? Number(range[1]) : 0;
@@ -317,7 +354,7 @@ async function route(req, res, url) {
     const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     const file = path.join(UI, rel);
     if (!inside(UI, file)) return send(res, 403, { error: 'Forbidden' });
-    return serveFile(req, res, exists(file) ? file : path.join(UI, 'index.html'));
+    return serveFile(req, res, exists(file) ? file : path.join(UI, 'index.html'), { ui: true });
   }
 
   if (parts[1] === 'state' && method === 'GET') return send(res, 200, await appState());
