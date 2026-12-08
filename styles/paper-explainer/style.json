@@ -41,7 +41,8 @@
     },
     "look": {
       "step": 12,
-      "grain": 0.7
+      "grain": 0.7,
+      "realism": false
     }
   },
   "music": {

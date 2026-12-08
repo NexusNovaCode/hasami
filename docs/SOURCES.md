@@ -77,6 +77,16 @@ Change it with a note: "no sound effects", "quieter effects", "fewer whooshes". 
 
 **Music.** Hasami does not make music. Add a file named `music.mp3` (or `bed`, `track`, `song`) and it is laid under the voice and ducked. The sources above have music too; AI music tools work the same way: your AI saves the file into the project.
 
+## When something better comes out
+
+The tools above are what we know works today. They will not be the best for long. Before you set one up, ask your AI to look for anything newer for the same job and to compare quality, cost and licence (free for commercial work or not). If it finds something better, use that, then add it to `capabilities.json` in your Hasami folder so `hasami tools` shows it next time.
+
+### Notes from what we tried
+
+- **Blender** renders exact 3D: products, rooms, camera moves. Run it headless (`blender -b --python make.py`) so your AI can drive it without the window. For a shot Hasami should move around in, export glTF and load it in three.js instead.
+- **three.js** is already inside Hasami (the 3D room behind scenes). It is the fastest way to a clean 3D explainer shot, and it never drifts between frames.
+- **AI video generators** (Higgsfield, Kling, Veo, Runway and others) drift: faces, hands and logos change from shot to shot. Untested by us; what helps, from their own guides: keep shots to 3 to 6 seconds, reuse one reference image of the person or product for every shot, describe the camera in plain words ("slow push in"), make two or three takes and keep the best, and check every frame before it goes in the edit.
+
 ## Telling the editor what you added
 
 - "broll-dashboard.mp4 is in. Use it from where I say 'open the dashboard' until 'that's it'."

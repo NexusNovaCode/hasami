@@ -11,6 +11,16 @@
 //   - the world moves, not only the camera: parts arrive, light up, open, spin; dots run along what flows.
 // Everything is a function of time: the same second always gives the same frame.
 import * as THREE from 'three';
+import {
+  Accumulator,
+  lensRadius,
+  lensShear,
+  loadEnv,
+  Mist,
+  SUBJECT_SHARP,
+  samplePlan,
+  subjectFocus,
+} from './realism.js';
 import { RoomEnvironment } from './vendor/addons/RoomEnvironment.js';
 import { RoundedBoxGeometry } from './vendor/addons/RoundedBoxGeometry.js';
 
@@ -57,8 +67,11 @@ const SUBJECTS = new Set(['globe', 'network', 'bars', 'particles', 'object']);
 const draft = (D.samples || 12) < 8;
 // A style's look: "flat_shading" shows every face of a shape as one flat colour, the low-poly look.
 const FLAT = D.look?.flat_shading === true;
+// The default look is Studio-Core's realistic one (scenes/realism.js): real studio light, a neutral haze, a lens that
+// averages in linear light, a soft glow on highlights only. A style turns it off with "realism": false (or flat shading).
+const REAL = !FLAT && D.look?.realism !== false;
 
-function build() {
+async function build() {
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -75,9 +88,9 @@ function build() {
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const scene = new THREE.Scene();
-  const hazeColor = mixc(T.bg2, T.accent2, 0.16);
+  const hazeColor = REAL ? mixc(T.bg2, '#2c2d33', 0.5) : mixc(T.bg2, T.accent2, 0.16);
   scene.background = hazeColor;
-  scene.fog = new THREE.FogExp2(hazeColor, 0.021);
+  scene.fog = new THREE.FogExp2(hazeColor, REAL ? 0.012 : 0.021);
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(180, 32, 24),
     new THREE.ShaderMaterial({
@@ -92,8 +105,12 @@ function build() {
     })
   );
   scene.add(sky);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.28;
+  const hdri = REAL
+    ? await loadEnv(renderer, new URL('./vendor/hdri/studio_small_09_1k.hdr', import.meta.url).href)
+    : null;
+  scene.environment = hdri || new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = !REAL ? 0.28 : hdri ? 0.6 : 0.45;
+  if (hdri) scene.environmentRotation.y = 40 * (Math.PI / 180);
 
   // The place: a floor that takes shadows and reflections, and a far wall of light the haze sits in.
   const floor = new THREE.Mesh(
@@ -101,8 +118,8 @@ function build() {
     new THREE.MeshStandardMaterial({
       flatShading: FLAT,
       color: mixc(T.bg, '#000000', 0.25),
-      roughness: 0.34,
-      metalness: 0.55,
+      roughness: REAL ? 0.6 : 0.34,
+      metalness: REAL ? 0.1 : 0.55,
     })
   );
   floor.rotation.x = -Math.PI / 2;
@@ -152,7 +169,7 @@ function build() {
   pool.position.y = 0.012;
   scene.add(pool);
 
-  const key = new THREE.DirectionalLight('#fff0dc', 2.7);
+  const key = new THREE.DirectionalLight(REAL ? '#fff4e6' : '#fff0dc', REAL ? 2.4 : 2.7);
   key.position.set(-5, 8, 6);
   key.castShadow = true;
   key.shadow.mapSize.set(draft ? 1024 : 2048, draft ? 1024 : 2048);
@@ -160,9 +177,11 @@ function build() {
   key.shadow.radius = 5;
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
-  const rim = new THREE.DirectionalLight(col(T.accent2), 2.4);
+  const rim = new THREE.DirectionalLight(REAL ? '#dfe8ff' : col(T.accent2), REAL ? 1.7 : 2.4);
   rim.position.set(5, 3.5, -7);
-  const hemi = new THREE.HemisphereLight(mixc(T.accent2, '#ffffff', 0.5), col(T.bg), 0.32);
+  const hemi = REAL
+    ? new THREE.HemisphereLight(mixc(T.bg, '#ffffff', 0.85), col(T.bg), 1.1)
+    : new THREE.HemisphereLight(mixc(T.accent2, '#ffffff', 0.5), col(T.bg), 0.32);
   scene.add(key, key.target, rim, hemi);
 
   // Practical lights far back: thin bars of colour the lens turns soft. They give every text scene depth.
@@ -1479,10 +1498,12 @@ function build() {
     for (const p of Object.values(PLACES)) p.group.visible = shot.place === p;
     const inPlace = Boolean(shot.place);
     floor.position.y = inPlace ? -3.4 : 0;
-    pool.visible = !inPlace;
-    wall.visible = !inPlace;
-    bars.visible = !inPlace && (!shot.subject || shot.s.type === 'particles');
-    hemi.intensity = inPlace ? 0.55 : 0.32;
+    // The realistic look has no glow cards, coloured bars or dust: real light only (Studio-Core REALISM.md).
+    pool.visible = !REAL && !inPlace;
+    wall.visible = !REAL && !inPlace;
+    bars.visible = !REAL && !inPlace && (!shot.subject || shot.s.type === 'particles');
+    dust.visible = !REAL;
+    hemi.intensity = REAL ? (inPlace ? 0.35 : 0.7) : inPlace ? 0.55 : 0.32;
     shot.update(lt, t, shot.s.dur);
     moveDust(t);
     const c = shot.rigged ? shot.rigged.cam(lt) : shot.cam(lt);
@@ -1491,7 +1512,7 @@ function build() {
     camera.position.copy(base);
     camera.lookAt(look);
     const focus = shot.subject ? new THREE.Vector3(...(shot.focus || c.look)) : look;
-    if (k !== null && N > 1) {
+    if (!REAL && k !== null && N > 1) {
       // A point on the lens. The focus point stays where it is, so only what is off its plane spreads.
       camera.updateMatrixWorld();
       right.setFromMatrixColumn(camera.matrixWorld, 0);
@@ -1507,7 +1528,7 @@ function build() {
       camera.position.add(shift);
       camera.lookAt(aim);
     }
-    renderer.toneMappingExposure = 1.05 * clamp(Number(shot.s.bright) || 1, 0.4, 2.2);
+    renderer.toneMappingExposure = (REAL ? 0.95 : 1.05) * clamp(Number(shot.s.bright) || 1, 0.4, 2.2);
     key.target.position.copy(look);
     key.position.copy(look).add(V(-5, 8, 6));
     camera.updateMatrixWorld();
@@ -1533,6 +1554,69 @@ function build() {
   const sx = soft.getContext('2d');
   const v2 = new THREE.Vector3();
 
+  // The realistic exposure (Studio-Core's lens loop): N samples spread over the open shutter, each a fraction of a
+  // pixel apart and seen from a point of the lens, averaged in linear light; the subject always stays sharp.
+  const plan = samplePlan(N, shutter, fps);
+  const acc = REAL && N > 1 ? new Accumulator(renderer, W, H) : null;
+  const mist = REAL ? new Mist(renderer, W, H, { amount: 0.2, threshold: 0.95, radius: 0.014, tint: '#ffffff' }) : null;
+  function lens(shot, sp) {
+    const e = camera.projectionMatrix.elements;
+    const P00 = e[0],
+      P11 = e[5];
+    let d = 0,
+      ap = 0;
+    if (shot.frame && (shot.aperture || 0) > 0) {
+      const R = shot.frame.radius || 1;
+      d = camera.position.distanceTo(shot.frame.centre);
+      const sf = subjectFocus(d - R, d + R, (shot.aperture || 0.012) * 0.6, H, SUBJECT_SHARP * H);
+      d = sf.d;
+      ap = sf.aperture;
+    }
+    let ox = 0,
+      oy = 0;
+    if (ap > 0 && d > 0) {
+      const rad = lensRadius(ap, d, P11);
+      ox = sp.ax * rad;
+      oy = sp.ay * rad;
+      camera.updateMatrixWorld();
+      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      camera.position.addScaledVector(right, ox).addScaledVector(up, oy);
+      camera.updateMatrixWorld();
+    }
+    const [s8, s9] = lensShear(P00, P11, ox, oy, Math.max(d, 1e-3), sp.jx, sp.jy, W, H);
+    e[8] += s8;
+    e[9] += s9;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  }
+  function realFrame(shot, t) {
+    for (let k = 0; k < plan.length; k++) {
+      pose(shot, t + plan[k].dt, null);
+      if (acc) lens(shot, plan[k]);
+      renderer.render(scene, camera);
+      camera.updateProjectionMatrix();
+      if (acc) acc.add(1 / plan.length, k === 0);
+    }
+    if (acc) acc.resolve();
+    if (mist) mist.apply();
+  }
+  // A light vignette and a fine grain: the last touch of a lens and a sensor.
+  function finish(g, t, vig, gr) {
+    const vg = g.createRadialGradient(W / 2, cy, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(0,0,0,${vig})`);
+    g.fillStyle = vg;
+    g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'overlay';
+    g.globalAlpha = gr;
+    const f = Math.round(t * fps),
+      ox = (f * 73) % 256,
+      oy = (f * 151) % 256;
+    for (let y = -oy; y < H; y += 256) for (let x = -ox; x < W; x += 256) g.drawImage(grain, x, y);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+  }
+
   return {
     subject: (type) => SUBJECTS.has(type),
     /** Draw second t onto the 2D context: the averaged exposure, then the lens finish. */
@@ -1540,6 +1624,14 @@ function build() {
       const shot = at(t);
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
+      if (REAL) {
+        realFrame(shot, t);
+        g.drawImage(canvas, 0, 0);
+        finish(g, t, 0.25, 0.03);
+        g.restore();
+        pose(shot, t, null);
+        return shot;
+      }
       for (let k = 0; k < N; k++) {
         pose(shot, t + ((k + 0.5) / N - 0.5) * (shutter / fps), k);
         renderer.render(scene, camera);
@@ -1581,9 +1673,9 @@ function build() {
   };
 }
 
-try {
-  window.__setStage(build());
-} catch (err) {
-  console.warn('3D stage unavailable, drawing flat:', err.message);
-  window.__setStage(null);
-}
+build()
+  .then((st) => window.__setStage(st))
+  .catch((err) => {
+    console.warn('3D stage unavailable, drawing flat:', err.message);
+    window.__setStage(null);
+  });

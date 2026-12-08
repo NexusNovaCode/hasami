@@ -16,6 +16,7 @@ Starting points, not rules: the style, its lessons, the person's references and 
 - Remove dead air: the style says how long a pause may be (about one second if it says nothing). Keep short pauses: they are breathing, and they make the speaker sound human.
 - After a punchline or a laugh, hold a beat longer before the next line.
 - Hide a jump cut with a change of shot size (a punch-in of 15 percent or more), not with a zoom on every cut. Most cuts are hard cuts.
+- Zooms (from Studio-Core, learned on real edits): a punch-in lands on a sentence start or a join, never twice within half a second, and holds at least 2 seconds. Point the focus at the face, not the middle of the frame, and only punch in as far as the whole face stays in frame. A punch never carries across a change of camera: a new angle starts at 1.0. A slow push is small (about 4 percent over 4 seconds) and starts on a cut. On soft footage (1080p cropped to vertical), punch less: every bit of zoom costs sharpness.
 
 ## What to put over them
 

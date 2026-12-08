@@ -80,3 +80,14 @@ test('backdrop words are written as real ASS override tags', async () => {
   assert.match(line, /MORE$/);
   assert.doesNotMatch(ass, /[\f\t]/);
 });
+
+test('captions step to the seam while a half-screen panel is up, and stay put otherwise', async () => {
+  const { seamMargin } = await import('../src/captions.js');
+  const o = { height: 1000, capSize: 50, capMarginV: 300 }; // words end at 700, in the lower half
+  const cap = { at: 2, dur: 1 };
+  assert.equal(seamMargin(cap, [], o), 0);
+  assert.equal(seamMargin(cap, [{ at: 5, dur: 2, layout: 'bottom' }], o), 0); // not at the same time
+  assert.equal(seamMargin(cap, [{ at: 1, dur: 3, layout: 'full' }], o), 0); // full-screen b-roll: no seam
+  assert.equal(seamMargin(cap, [{ at: 2.5, dur: 3, layout: 'bottom' }], o), 520); // just above the panel
+  assert.equal(seamMargin(cap, [{ at: 1, dur: 3, layout: 'top' }], o), 0); // already clear of a top panel
+});

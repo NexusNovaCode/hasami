@@ -242,7 +242,7 @@ export async function renderScenes(scenes, ctx, opts = {}) {
     duration: ctx.duration,
     fps: ctx.draft ? Math.min(24, ctx.format.fps) : ctx.format.fps,
     // How many times each frame is exposed: more is a smoother blur. A draft needs fewer.
-    samples: ctx.draft ? 5 : 12,
+    samples: ctx.draft ? 5 : 16,
     flat: st.scenes?.flat === true,
     look: st.scenes?.look || {},
     theme: st.scenes?.theme || {},

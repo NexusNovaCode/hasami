@@ -76,6 +76,10 @@ If the project has no video, check the voice first: `hasami voice`. If only the 
 
 `hasami tools` lists what is installed and what could be added (voices, 3D, generators, finishing software); `hasami tools <id>` prints a setup request. Tell the user the cost before installing or signing up for anything, and never do either without their yes.
 
+## Tools Hasami does not have
+
+`hasami tools` lists what we know works today, with what each is good for and its licence. It is context, not a rule: tools improve fast, so use whatever you judge best for the job, including something newer. Anything that meets the contract in `docs/MATTING.md` can cut a person out. If you add a tool, put it in `capabilities.json` in the Hasami folder so Hasami lists it next time. Installing, signing up and paying are the user's call.
+
 ## References
 
 `hasami reference add <file or link> --likes "<what they like>"` measures a video the user admires (cut rate, pace, length, loudness, opening line) and saves a contact sheet. Use the numbers to set the style's values, and write what you took from it into `STYLE.md`. Never copy a reference's words, footage, music or graphics into the user's video.

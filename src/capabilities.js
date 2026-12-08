@@ -4,6 +4,7 @@ import path from 'node:path';
 import { findBrowser } from './browser.js';
 import { getSecret } from './config.js';
 import { ffmpegPath } from './ffmpeg.js';
+import { matteTool } from './matte.js';
 import { activeProvider } from './providers.js';
 import { findLocalTranscriber, transcriberStatus } from './transcribe.js';
 import { localReady, voiceStatus } from './tts.js';
@@ -78,6 +79,11 @@ export async function capabilities() {
       const v = voiceStatus();
       ready = v.kind !== 'none';
       detail = v.kind === 'system' ? v.label : '';
+    } else if (d.config === 'matte.command') {
+      // A masking tool is ready when the person's matte.command runs it (docs/MATTING.md).
+      const cmd = matteTool()?.command || '';
+      ready = Boolean(cmd) && (!d.match || new RegExp(d.match, 'i').test(cmd));
+      detail = ready ? 'set as matte.command' : '';
     } else {
       if (d.bin?.some((b) => which(b))) ready = true;
       if (!ready && d.env && getSecret(d.env)) ready = true;
@@ -102,16 +108,20 @@ export function setupPrompt(item) {
   return [
     `Set up ${item.name} so I can use it with Hasami (a local video editor that edits from notes).`,
     `What it gives: ${item.gives}`,
+    item.when ? `Best for: ${item.when}` : '',
+    item.licence ? `Licence: ${item.licence}${item.commercial === false ? ' (NOT free for commercial work)' : ''}` : '',
     item.tip ? `Known tip: ${item.tip}` : '',
     item.url ? `Official site: ${item.url}` : '',
     '',
     'Please:',
+    '0. This is what Hasami knows today. If you know something newer or better for this job, use your judgement and say why. Tell me whether it is free for commercial use.',
     '1. Check whether it is already installed on this computer. If not, tell me exactly what you will install and what it costs, and wait for my yes before installing or signing up for anything.',
     '2. Look for an official skill, plugin or guide for it and follow that rather than guessing.',
     item.wired
       ? '3. Confirm it works, then run "hasami doctor" and tell me what changed.'
       : "3. Make one short test clip or file with it, put it in my Hasami project's media folder, and tell me its file name so I can tell the editor to use it.",
     '4. If there is a free or local alternative that would give me nearly the same result, say so first.',
+    '5. When it works, add it to capabilities.json in my Hasami folder (same shape as capabilities/registry.json in the repository, with when, licence, commercial and tested), so Hasami knows it next time.',
   ]
     .filter((l) => l !== '')
     .join('\n');
@@ -122,7 +132,10 @@ export async function toolsBlock() {
   const caps = await capabilities();
   const have = caps
     .filter((c) => c.ready && c.group !== 'Engine')
-    .map((c) => `${c.name}${c.wired ? '' : ' (the person or their agent makes a file with it)'}`);
+    .map(
+      (c) =>
+        `${c.name}${c.when ? ` (best for: ${c.when})` : ''}${c.wired ? '' : ' (the person or their agent makes a file with it)'}${c.commercial === false ? ' (not for commercial work)' : ''}`
+    );
   const could = caps.filter((c) => !c.ready && !c.never).map((c) => c.name);
   return `# Tools on this machine\nAvailable: ${have.join('; ') || 'only the built-in engine'}.\nNot set up: ${could.join('; ') || 'nothing'}.\nWhen the video needs a shot or a sound the project does not have, name the best available tool for it in "asks". If the best tool is not set up, say what it would add in one line; the person decides. Never assume a tool that is not listed as available.`;
 }

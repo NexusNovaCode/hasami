@@ -6,6 +6,8 @@ import { ffmpeg, ffmpegVersion } from './ffmpeg.js';
 import { buildCaptions, outputWords } from './plan.js';
 import { ensureDir } from './util.js';
 
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 const f = (n) =>
   Number(n)
@@ -43,10 +45,21 @@ function clipVideo(i, clip, src, W, H, fps, { input = `${i}:v`, label = `v${i}`,
   }
   const [fx, fy] = clip.focus;
   if (typeof clip.zoom === 'object') {
-    // A slow push: the scale changes every frame, the crop follows the focus point.
-    const base = cover(src, W, H, 1);
-    const z = `(${f(clip.zoom.from)}+(${f(clip.zoom.to - clip.zoom.from)})*min(t/${f(dur)}\\,1))`;
-    return `${pre},scale=w='2*trunc(${base.sw}*${z}/2)':h='2*trunc(${base.sh}*${z}/2)':eval=frame:flags=bicubic,${cropExpr(W, H, fx, fy)},${post}`;
+    // A slow push, the way Studio-Core does it: framed once at the smaller zoom, then zoomed about the focus point
+    // at fractions of a pixel, on an ease that starts and ends at rest (smootherstep). Whole-pixel steps judder.
+    const lo = Math.min(clip.zoom.from, clip.zoom.to);
+    const { sw, sh } = cover(src, W, H, lo);
+    const px = clamp((fx * sw - clamp(fx * sw - W / 2, 0, sw - W)) / W, 0, 1);
+    const py = clamp((fy * sh - clamp(fy * sh - H / 2, 0, sh - H)) / H, 0, 1);
+    const a = clip.zoom.from / lo;
+    const u = `clip(in/${f(Math.max(1, dur * fps))}\\,0\\,1)`;
+    const k = `(${f(a)}+(${f(clip.zoom.to / lo - a)})*pow(${u}\\,3)*(${u}*(6*${u}-15)+10))`;
+    const x0 = `${f(px)}*W*(1-1/${k})`;
+    const y0 = `${f(py)}*H*(1-1/${k})`;
+    const persp =
+      `perspective=x0='${x0}':y0='${y0}':x1='${x0}+W/${k}':y1='${y0}':x2='${x0}':y2='${y0}+H/${k}'` +
+      `:x3='${x0}+W/${k}':y3='${y0}+H/${k}':interpolation=cubic:eval=frame`;
+    return `${pre},scale=${sw}:${sh}:flags=lanczos,${cropExpr(W, H, fx, fy)},${persp},${post}`;
   }
   const { sw, sh } = cover(src, W, H, clip.zoom);
   return `${pre},scale=${sw}:${sh}:flags=lanczos,${cropExpr(W, H, fx, fy)},${post}`;
@@ -188,6 +201,7 @@ export function buildRender(edit, ctx) {
         height: edit.format.height,
         captions,
         titles: edit.titles,
+        panels: edit.overlays,
         style: ctx.style,
       })
     );

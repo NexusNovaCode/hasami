@@ -69,7 +69,7 @@ Each reference is used one of two ways, and the editor asks which when it is not
 - `captions.font`: a font installed on your computer, or a file in the project's `fonts/` folder. Empty uses a system font.
 - `graphics`: `false` keeps animated graphics off footage edits (the speaker alone).
 - `scenes.theme`: the colours of drawn scenes (`bg`, `bg2`, `fg`, `muted`, `accent`, `accent2`).
-- `scenes.look`: `step` (6, 8, 12 or 15) draws motion on that many drawings a second, like hand animation; `grain` (0 to 1) lays a paper texture over the frame; `flat_shading` (true) shows 3D shapes as flat faces, the low-poly look.
+- `scenes.look`: `step` (6, 8, 12 or 15) draws motion on that many drawings a second, like hand animation; `grain` (0 to 1) lays a paper texture over the frame; `flat_shading` (true) shows 3D shapes as flat faces, the low-poly look. By default the 3D stage uses the realistic look from Studio-Core: studio light from a real HDRI, a neutral haze, a lens that averages each frame in linear light, and a soft glow on highlights only. `realism` (false) turns it off for drawn looks.
 - Anything you leave out takes the default.
 
 ## Sharing

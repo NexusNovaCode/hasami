@@ -1,5 +1,5 @@
 {
-  "note": "Everything Hasami uses or can work with. Add your own entries to capabilities.json in your Hasami folder; same shape. 'wired' means Hasami calls it itself. Not wired means your AI makes a file with it and puts the file in the project's media folder.",
+  "note": "Everything Hasami uses or can work with. Add your own entries to capabilities.json in your Hasami folder; same shape. 'wired' means Hasami calls it itself. Not wired means your AI makes a file with it and puts the file in the project's media folder. 'when' says what a tool is best for; 'licence' and 'commercial' say whether it is free for business work (check at the source: licences change); 'tested' says what the authors actually ran. Before setting anything up, look for something newer or better for the job: this list is a starting point, not a limit.",
   "items": [
     {
       "id": "ffmpeg",
@@ -10,7 +10,10 @@
       "detect": {
         "special": "ffmpeg"
       },
-      "tip": "Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg · Linux: sudo apt install ffmpeg"
+      "tip": "Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg-full (the plain formula has no captions) · Linux: sudo apt install ffmpeg",
+      "licence": "LGPL/GPL",
+      "commercial": true,
+      "tested": "used"
     },
     {
       "id": "ai",
@@ -153,7 +156,11 @@
       "detect": {
         "special": "browser"
       },
-      "tip": "Nothing to install. Ask your AI: \"write a three.js page that defines window.__seek(t) and record it with hasami scene\". See knowledge/scenes.md."
+      "tip": "Nothing to install. Ask your AI: \"write a three.js page that defines window.__seek(t) and record it with hasami scene\". See knowledge/scenes.md.",
+      "when": "Diagrams, mechanisms and simple objects that must match the voice word for word. Fast, free, and the same every render.",
+      "licence": "MIT",
+      "commercial": true,
+      "tested": "used"
     },
     {
       "id": "hyperframes",
@@ -167,7 +174,11 @@
         ]
       },
       "tip": "npm install -g hyperframes. Your AI renders a clip and adds it to the project.",
-      "url": "https://hyperframes.dev"
+      "url": "https://hyperframes.dev",
+      "when": "Designed motion graphics and kinetic type beyond the scene kit: launch films, title sequences, branded overlays.",
+      "licence": "Apache-2.0",
+      "commercial": true,
+      "tested": "used by the authors outside Hasami"
     },
     {
       "id": "remotion",
@@ -199,8 +210,12 @@
           "/Applications/Blender.app"
         ]
       },
-      "tip": "Install from blender.org. Your AI can run it without opening it (blender -b file.blend -a) and add the render to the project.",
-      "url": "https://blender.org"
+      "tip": "Install from blender.org. Your AI runs it without opening it (blender -b --python script.py), renders frames or a short clip, and adds it to the project. For a realistic object inside the scene kit, export it as glTF instead.",
+      "url": "https://blender.org",
+      "when": "A hero object that must look real (a product, an organ, a machine): model it once, export glTF for three.js, or render a short lit shot headless. Slow to render; worth it for the one shot that sells the video.",
+      "licence": "GPL (your renders are yours)",
+      "commercial": true,
+      "tested": "used by the authors outside Hasami"
     },
     {
       "id": "higgsfield",
@@ -211,9 +226,13 @@
       "detect": {
         "env": "HIGGSFIELD_API_KEY"
       },
-      "tip": "Connect Higgsfield to your AI (its MCP or API key; see Higgsfield's own setup guide). Your AI generates a clip, checks every frame, and adds it to the project.",
+      "tip": "Connect Higgsfield to your AI (its MCP or API key; see Higgsfield's own guide). For consistent results: keep each shot short (3 to 6 s), give it one reference image for the character or product and reuse it, describe the camera move in plain words, generate two or three takes, and check every frame before using one.",
       "url": "https://higgsfield.ai",
-      "paid": true
+      "paid": true,
+      "when": "Shots that cannot be filmed or drawn: real-looking people, places, weather, cinematic b-roll.",
+      "licence": "Paid service; read its terms for commercial use",
+      "commercial": null,
+      "tested": "not tested by the authors"
     },
     {
       "id": "other-generators",
@@ -224,7 +243,9 @@
       "detect": {
         "never": true
       },
-      "tip": "Any tool your AI can reach works: it saves an .mp4 or .png into the project's media folder."
+      "tip": "Any tool your AI can reach works: it saves an .mp4 or .png into the project's media folder.",
+      "when": "The same as Higgsfield, with a different look or price.",
+      "tested": "not tested by the authors"
     },
     {
       "id": "stock",
@@ -239,6 +260,88 @@
       "url": "https://www.pexels.com/api/"
     },
     {
+      "id": "matte-mediapipe",
+      "group": "Masking",
+      "name": "MediaPipe person segmenter",
+      "gives": "Cuts the speaker out: words behind them, background blur.",
+      "when": "Any talking head with a clear person in frame. Fast on any CPU; soft edges.",
+      "wired": true,
+      "detect": {
+        "config": "matte.command",
+        "match": "matte\\.py|mediapipe"
+      },
+      "licence": "Apache-2.0",
+      "commercial": true,
+      "tested": "used",
+      "tip": "Follow docs/MATTING.md: install mediapipe in its own Python environment, download the model, set matte.command to scripts/matte.py.",
+      "url": "https://ai.google.dev/edge/mediapipe"
+    },
+    {
+      "id": "matte-sam2",
+      "group": "Masking",
+      "name": "SAM 2",
+      "gives": "Cleaner cut-outs that follow the person through a shot.",
+      "when": "Plain backgrounds where soft edges show. Needs PyTorch; a GPU makes it fast.",
+      "wired": true,
+      "detect": {
+        "config": "matte.command",
+        "match": "sam2|sam_2|sam-2"
+      },
+      "licence": "Apache-2.0",
+      "commercial": true,
+      "tested": "used by the authors outside Hasami",
+      "tip": "Write a small script that meets the contract in docs/MATTING.md and point matte.command at it.",
+      "url": "https://github.com/facebookresearch/sam2"
+    },
+    {
+      "id": "matte-birefnet",
+      "group": "Masking",
+      "name": "BiRefNet (or rembg)",
+      "gives": "Sharp single-frame cut-outs.",
+      "when": "Stills, thumbnails and short clips; can flicker on long video.",
+      "wired": true,
+      "detect": {
+        "config": "matte.command",
+        "match": "birefnet|rembg"
+      },
+      "licence": "MIT",
+      "commercial": true,
+      "tested": "not tested by the authors",
+      "url": "https://github.com/ZhengPeng7/BiRefNet",
+      "tip": "Run it on every frame (or every second frame and blend), write a grey video, and meet the contract in docs/MATTING.md."
+    },
+    {
+      "id": "matte-resolve",
+      "group": "Masking",
+      "name": "Resolve Magic Mask",
+      "gives": "The best cut-out on hard footage: hats, curls, dark rooms.",
+      "when": "Paid work on difficult footage. Export the mask and save it as media/.mattes/<video>.matte.mp4.",
+      "wired": false,
+      "detect": {
+        "never": true
+      },
+      "licence": "Paid (DaVinci Resolve Studio)",
+      "commercial": true,
+      "tested": "used by the authors outside Hasami",
+      "tip": "Export the Magic Mask as a black-and-white video of the same length, name it <video>.matte.mp4 and put it in media/.mattes/."
+    },
+    {
+      "id": "matte-matanyone",
+      "group": "Masking",
+      "name": "MatAnyone",
+      "gives": "Excellent edges on hair, fabric and motion.",
+      "when": "Personal, non-commercial projects only. Never chosen automatically.",
+      "wired": true,
+      "detect": {
+        "never": true
+      },
+      "licence": "S-Lab 1.0 (non-commercial)",
+      "commercial": false,
+      "tested": "used by the authors outside Hasami",
+      "url": "https://github.com/pq-yang/MatAnyone",
+      "tip": "Research and personal use only under its licence. For commercial work pick another tool from this group."
+    },
+    {
       "id": "resolve",
       "group": "Finishing",
       "name": "DaVinci Resolve",
@@ -250,7 +353,11 @@
           "/Applications/DaVinci Resolve/DaVinci Resolve.app"
         ]
       },
-      "tip": "Run: hasami export --edl   then File > Import > Timeline in Resolve. The cut arrives; captions, pictures and zooms do not."
+      "tip": "Run: hasami export --edl   then File > Import > Timeline in Resolve. The cut arrives; captions, pictures and zooms do not.",
+      "when": "Hand finishing: colour, sound, effects. Studio version: Magic Mask for the hardest cut-outs.",
+      "licence": "Free version; Studio is paid",
+      "commercial": true,
+      "tested": "used by the authors outside Hasami"
     },
     {
       "id": "premiere",

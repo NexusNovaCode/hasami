@@ -32,8 +32,29 @@ export function defaultFont() {
   return 'DejaVu Sans';
 }
 
-/** captions: [{at, dur, parts:[{text, emph}]}], titles: [{at, dur, text, pos}] */
-export function buildAss({ width, height, captions = [], titles = [], style }) {
+/**
+ * The bottom margin for a caption: 0 keeps the style's own, but while a top or bottom half-screen panel is up and the
+ * caption would land on it, the words move to the speaker's side of the seam so they never sit on the panel's text.
+ */
+export function seamMargin(cap, panels, { height, capSize, capMarginV }) {
+  const half = height / 2;
+  const gap = Math.round(height * 0.02);
+  const capBottom = height - capMarginV; // where the words end, from the top
+  const capTop = capBottom - capSize * 2.4; // room for two lines
+  for (const p of panels) {
+    if (p.layout !== 'top' && p.layout !== 'bottom') continue;
+    if (!(cap.at < p.at + p.dur && p.at < cap.at + cap.dur)) continue;
+    if (p.layout === 'bottom' && capBottom > half) return Math.round(half + gap);
+    if (p.layout === 'top' && capTop < half) return Math.round(half - gap - capSize * 2.4);
+  }
+  return 0;
+}
+
+/**
+ * captions: [{at, dur, parts:[{text, emph}]}], titles: [{at, dur, text, pos}],
+ * panels: [{at, dur, layout}] the overlays, so captions can step around half-screen ones.
+ */
+export function buildAss({ width, height, captions = [], titles = [], panels = [], style }) {
   const c = style.captions;
   const t = style.titles;
   const capSize = Math.round(height * (c.size || 0.05));
@@ -72,8 +93,9 @@ export function buildAss({ width, height, captions = [], titles = [], style }) {
     const fade = Math.min(90, Math.round((cap.dur * 1000) / 4));
     const pop = c.pop === false ? '' : `\\fscx92\\fscy92\\t(0,110,\\fscx100\\fscy100)`;
     const body = cap.parts.map((p) => (p.emph ? `{\\c${accent}&}${esc(p.text)}{\\c${base}&}` : esc(p.text))).join(' ');
+    const mv = seamMargin(cap, panels, { height, capSize, capMarginV });
     lines.push(
-      `Dialogue: 1,${assTime(cap.at)},${assTime(cap.at + cap.dur)},Cap,,0,0,0,,{\\fad(${fade},${Math.min(60, fade)})${pop}}${body}`
+      `Dialogue: 1,${assTime(cap.at)},${assTime(cap.at + cap.dur)},Cap,,0,0,${mv},,{\\fad(${fade},${Math.min(60, fade)})${pop}}${body}`
     );
   }
   for (const ti of titles) {

@@ -30,10 +30,10 @@
   },
   "scenes": {
     "theme": {
-      "bg": "#0b0d12",
-      "bg2": "#141a26",
+      "bg": "#1f1e23",
+      "bg2": "#2a282f",
       "fg": "#f4f1ea",
-      "muted": "#9aa3b2",
+      "muted": "#a9a6a0",
       "accent": "#ffd23f",
       "accent2": "#7cc4ff",
       "hot": "#ff7a3d",
