@@ -160,6 +160,26 @@ test('the app only answers local, same-origin requests and never serves files ou
   });
   assert.equal(video.status, 206);
   assert.equal((await video.arrayBuffer()).byteLength, 100);
+  assert.equal(video.headers.get('content-type'), 'video/mp4');
+  assert.equal(video.headers.get('content-disposition'), null);
+
+  // The app's own page carries a policy that only lets its own scripts run.
+  const page = await fetch(`${base}/`);
+  assert.match(page.headers.get('content-security-policy'), /script-src 'self'/);
+
+  // A page or drawing inside a project is sent as a download, never shown as part of the app.
+  const projectDir = path.join(process.env.HASAMI_HOME, 'projects', 'test-project');
+  fs.writeFileSync(path.join(projectDir, 'media', 'page.html'), '<script>1</script>');
+  fs.writeFileSync(path.join(projectDir, 'media', 'drawing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+  for (const name of ['page.html', 'drawing.svg']) {
+    const r = await fetch(`${base}/api/projects/test-project/file/media/${name}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(r.headers.get('content-disposition'), 'attachment');
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(r.headers.get('content-security-policy'), /sandbox/);
+    await r.arrayBuffer();
+  }
 
   const escaped = await fetch(`${base}/api/projects/test-project/file/..%2F..%2Fconfig.json`);
   assert.ok([403, 404].includes(escaped.status));
