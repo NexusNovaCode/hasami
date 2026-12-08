@@ -217,7 +217,9 @@ async function http(url, headers, body, signal) {
  */
 export async function ask(providerId, prompt, opts = {}) {
   const cfg = getConfig();
-  const model = opts.model || cfg.models?.[providerId] || process.env.HASAMI_MODEL || '';
+  // Model names become command-line arguments, so only plain names pass: letters, digits and . _ : / @ -
+  const asked = opts.model || cfg.models?.[providerId] || process.env.HASAMI_MODEL || '';
+  const model = /^[\w.:/@-]{1,120}$/.test(asked) ? asked : '';
   const effort = /^[a-z]+$/.test(opts.effort || cfg.efforts?.[providerId] || '') ? opts.effort || cfg.efforts[providerId] : '';
   const system = opts.system || '';
   const full = system ? `${system}\n\n---\n\n${prompt}` : prompt;
@@ -255,7 +257,8 @@ export async function ask(providerId, prompt, opts = {}) {
         const full = model ? modelArg('antigravity', model, effort) : '';
         // agy reads no prompt from standard input. Handing it the text itself saves a whole model turn
         // (opening prompt.md) and about 5 seconds; only a prompt too long for a command line goes by file.
-        const inline = !images.length && seen.length < 24000 && !opts.viaFile;
+        // Never through a Windows .cmd shim: cmd.exe would read the prompt's own quotes and % signs.
+        const inline = !images.length && seen.length < 24000 && !opts.viaFile && !/\.(cmd|bat)$/i.test(which('agy') || '');
         const said = inline ? seen : 'Read prompt.md in this folder and follow it exactly. Reply with only what it asks for.';
         return await cli('agy', ['-p', said, '--output-format', 'text', '--mode', 'plan', ...(full ? ['--model', full] : [])], { ...opts, cwd: work.dir });
       }
