@@ -1,0 +1,31 @@
+# Style: talking-head short
+
+A starter style. Copy it, change it, make it yours: every note you leave on a cut can become a rule in `LESSONS.md`.
+
+- **Format:** vertical 1080 × 1920, 30 fps, 20 to 90 seconds.
+- **Order of work:** footage first. Someone already spoke to camera.
+- **Feeling:** "oh, that's how it works". Calm, clear, premium.
+
+## What every style declares
+
+1. **First frame and line:** the speaker, already talking. No logo, no fade-in, no greeting.
+2. **By second 10:** the viewer knows the topic, why it matters to them, and the question that will be answered.
+3. **Loops:** one question opened in the hook and closed in the last fifth.
+4. **Payoff:** the answer, said plainly, as the last or second-to-last line.
+5. **Pace:** the speaker's own pace with dead air removed. Nothing on screen stays unchanged for more than about 4 seconds.
+
+## The look
+
+| Part | Rule |
+| --- | --- |
+| Cut | Pauses over 0.45 s are trimmed. Filler sounds go. Repeats and false starts go when a reader (you or a model) marks them. No chopped words. |
+| Framing | The speaker fills the vertical frame. A punch-in of 15 percent or more marks a new point; smaller changes read as a mistake. |
+| Captions | Always on. Up to four words at a time, white with one accent colour for key words, inside the safe area. |
+| Pictures | A picture covers the speaker when they describe something, never while they make a claim. A still drifts slowly. |
+| Titles | At most one, in the first three seconds, five words or fewer. |
+| Sound | Voice loudest. Music, if any, about 20 dB under it and ducked while they speak. Delivered at -14 LUFS. |
+
+## When not to use
+
+- Fast, high-energy content: use `punchy-short`.
+- Wide video for YouTube or a course: use `wide-talk`.

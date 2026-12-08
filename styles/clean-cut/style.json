@@ -1,0 +1,11 @@
+{
+  "name": "clean-cut",
+  "title": "Clean cut (no graphics)",
+  "summary": "Only the spoken cut: dead air and fillers removed, sound levelled, nothing drawn on the picture. A neutral base to build your own style on.",
+  "feeling": "",
+  "format": { "width": 1920, "height": 1080, "fps": 30 },
+  "cut": { "tightness": "medium", "max_pause": 0.5, "pad": 0.08 },
+  "pace": { "max_still": 600, "target_seconds": [5, 3600] },
+  "captions": { "enabled": false },
+  "audio": { "target_lufs": -14, "true_peak": -1.5 }
+}

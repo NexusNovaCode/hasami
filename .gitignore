@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+*.log
+/tmp/
+/.scratch/
+/workspace/
+.claude/launch.json
+.claude/plans/
+.impeccable/

@@ -1,0 +1,63 @@
+{
+  "name": "explainer",
+  "title": "Explainer (no footage needed)",
+  "summary": "A narrated vertical short made from a prompt: a script, a natural voice, and scenes shot in a lit 3D room (real objects, diagrams, numbers, charts). No camera.",
+  "feeling": "oh, that's how it works",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "pace": {
+    "max_still": 3,
+    "target_seconds": [
+      22,
+      40
+    ],
+    "words_per_minute": 175
+  },
+  "captions": {
+    "enabled": true,
+    "max_words": 3,
+    "size": 0.04,
+    "y": 0.165,
+    "color": "#FFFFFF",
+    "accent": "#FFD23F",
+    "outline": "#000000",
+    "pop": true,
+    "box": "#0e1015",
+    "box_alpha": 0.28
+  },
+  "scenes": {
+    "theme": {
+      "bg": "#0b0d12",
+      "bg2": "#141a26",
+      "fg": "#f4f1ea",
+      "muted": "#9aa3b2",
+      "accent": "#ffd23f",
+      "accent2": "#7cc4ff",
+      "hot": "#ff7a3d",
+      "cold": "#5ab8ff"
+    }
+  },
+  "music": {
+    "gain_db": -22,
+    "duck": true,
+    "reveal_gap": 0.5,
+    "score": {
+      "bpm": 96,
+      "gain_db": -20
+    }
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak": -1.5
+  },
+  "voice": {
+    "speed": 1.08
+  },
+  "sfx": {
+    "density": 7
+  },
+  "starting_values": "These numbers are starting points for a short vertical explainer: pace, caption look, music level, sound density. Your references (hasami reference add, hasami style learn), your notes and LESSONS.md replace them."
+}

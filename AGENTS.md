@@ -1,0 +1,31 @@
+# For AI agents
+
+This file is for an agent working **with** Hasami to edit a user's video, and for an agent working **on** Hasami's code.
+
+## Editing a video with Hasami
+
+Read [`skills/hasami/SKILL.md`](skills/hasami/SKILL.md). It is the whole procedure: create a project, read the transcript and the style, write `plan.json`, `hasami apply`, read the check, look at the contact sheet, report. The craft rules are in [`knowledge/`](knowledge/).
+
+Short version:
+
+```bash
+hasami new "<name>" <files…> --style talking-head-short --brief "<request>" --json
+cd "<project>"
+hasami transcript          # phrases with source times
+hasami style show          # read LESSONS.md before planning
+hasami apply plan.json --json
+hasami frames              # contact sheet path: look at it
+```
+
+Rules that are not negotiable: never make a speaker say something they did not say, never invent a fact or a file, never post or upload the result, and never send the user's media to an outside service.
+
+## Working on the code
+
+- Node 22+, ES modules, **no dependencies and no build step**. Keep it that way: a new dependency needs a strong reason in the pull request.
+- `src/plan.js` is the plan format and its validation. `src/render.js` builds one ffmpeg run from a plan. `src/check.js` is the finish check. `src/agent.js` builds what the model reads; the instructions themselves are `knowledge/editor-prompt.md`. `src/providers.js` is the only place that knows how to call each AI. `src/create.js` makes a video from words alone (script, voice, scenes); `scenes/runtime.html` is the scene kit (words and diagrams), `scenes/stage3d.js` the 3D room behind it (three.js lives in `scenes/vendor/`, the one vendored library), and `src/browser.js` records them. `src/sfx.js` makes the sound effects and decides where they go; `src/tts.js` is every voice; `scripts/speak.py` runs the local one. `capabilities/registry.json` is the list of tools shown in the app: add an entry there, not code, to describe a new one. `src/server.js` and `ui/` are the app.
+- The model returns a plan and nothing else. Do not give it tools or file access from the app.
+- Anything shown in the UI that came from a file or a model is inserted as text, never as HTML.
+- The server listens on 127.0.0.1 only and rejects requests whose Host or Origin is not local.
+- Run `npm test` before a pull request. Tests generate their own media with ffmpeg; no media is committed.
+- Never print or log a key. `getSecret` values are used, not shown.
+- Docs are written for a creator, not a developer: short sentences, plain words, no promises the code does not keep. If a thing is untested, the doc says so.

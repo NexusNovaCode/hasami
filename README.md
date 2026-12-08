@@ -1,0 +1,177 @@
+# Hasami
+
+**Edit video by leaving notes.**
+
+Give Hasami your footage and a video you love. It makes a cut. You watch it and say what to change, typed or spoken, the way a director gives notes: "cut this, I repeat myself", "punch in here", "captions bigger, always". It makes the next version. Every note that is about your taste becomes a rule in your style, so the next video starts closer and you say less each time.
+
+*Hasami* is Japanese for scissors. You tell it where and how to cut, and it cuts. It remembers what you told it, so after a few videos it cuts your way on its own.
+
+```text
+footage + a reference + a sentence  →  a cut  →  your notes  →  the next cut  →  your style, saved
+```
+
+- **No timeline to learn.** You never drag a clip. You watch and react.
+- **Your taste, in files you own.** A style is a folder of plain text: `STYLE.md`, `style.json`, `LESSONS.md`. Read it, edit it, share it, put it in git.
+- **It starts above zero.** Hasami ships the craft rules for what makes a cut hold attention (the hook, the story, pace, captions, sound) and checks every version against them. You add taste on top.
+- **Use the AI you already pay for.** Claude Code, Codex CLI, Gemini CLI, OpenCode, a local model with Ollama, or an API key. Hasami finds what is installed.
+- **Local.** Your footage never leaves your computer. No account, no upload, no telemetry.
+- **Free and open source.** MIT.
+
+> Status: early (0.1). The loop works end to end. It is honest about its limits: see [what it does not do yet](#limits).
+
+## Install
+
+You need [Node.js](https://nodejs.org) 22 or newer and [ffmpeg](https://ffmpeg.org). Videos made from words alone also use Chrome, Edge or Chromium, which you almost certainly have.
+
+```bash
+git clone https://github.com/OWNER/hasami.git
+cd hasami
+npm link            # adds the "hasami" command. No dependencies are installed.
+hasami doctor    # shows what it found: ffmpeg, a transcriber, a voice, your AI tools
+hasami voice setup   # optional, recommended: a free natural voice for videos made from words (about 350 MB, runs on this computer)
+```
+
+To let it hear what is said in your footage (needed for captions and word-accurate cuts), install a free local transcriber:
+
+```bash
+pip install faster-whisper
+```
+
+Then:
+
+```bash
+hasami           # opens the app in your browser
+```
+
+<details>
+<summary>Installing ffmpeg</summary>
+
+- Windows: `winget install Gyan.FFmpeg`
+- macOS: `brew install ffmpeg`
+- Linux: `sudo apt install ffmpeg`
+
+Captions need an ffmpeg build with subtitle support (libass). The builds above have it.
+</details>
+
+## The first five minutes
+
+1. **Connect.** Click the chip in the top bar. Hasami lists the AI tools it found on your machine. Pick one; it sends a one-word test to confirm it answers. No AI? You still get a clean baseline cut.
+2. **Say what you are making.** The home page is one box: describe the video, drop your footage, or add a video or creator you love. All of it is optional. **No footage?** Type or say the idea ("explain how AI works in 40 seconds"). Once you agree on a plan, the editor writes the script, records a voice and draws the scenes.
+3. **Plan it together.** The editor answers in a chat and sketches the plan beside it: title, length, the beats. Change anything by talking. Nothing is made until you say go or press *Build it*.
+4. **Watch the first cut.** The editor explains what it kept, what it removed and why, and what it needs from you.
+5. **Leave notes.** Pause, then type or tap the microphone and talk. Each note is pinned to its moment. Drag on the Notes line to mark a stretch, draw a box on the picture to point at something, tap the thumb or the heart for "I do not like this" and "I love this". The loop icon turns a note into a rule for every future video.
+6. **Send notes.** You get an estimate of how long the next version takes, so you can leave, or start another video meanwhile. Repeat until it is right. Render the final.
+7. **Keep the style.** Save it, and lock it once it stops needing notes. From then on: `hasami auto video.mp4 --style my-style`.
+
+Not sure what to say? Press the **?** in the top bar, or read [docs/PATHS.md](docs/PATHS.md). It lists every path with words you can copy.
+
+## Which AI, and your account
+
+Hasami has no AI of its own. It uses the one you already have: Claude Code, Codex, Antigravity, OpenCode, Gemini CLI, Ollama, an API key, or your own command. Switch the AI, the model and how hard it thinks (effort) from the chip in any chat bar, the way you would in a coding app.
+
+How it talks to them: for each message it runs that AI's own official program on your computer, once, without a saved session, and reads the answer. Hasami never sees, stores or sends your login. The conversation itself lives in your project folder, so any AI can pick it up.
+
+**Read your provider's terms.** Using a subscription through another program is treated differently by each company:
+
+- **OpenAI** has said publicly that Codex subscriptions can be used in other tools.
+- **Anthropic, Google and others** have not said the same about their subscriptions; some of their terms ask developers to use API keys. Using your subscription plan through Hasami is your decision and your responsibility.
+- **The clearly allowed paths:** an API key (pay per use), a local model (Ollama), or the skill inside the company's own app (see *Inside your coding agent* below), which is ordinary use of that app.
+
+Google moved personal accounts from Gemini CLI to Antigravity, so with a personal Google account choose Antigravity.
+
+## Three ways to use it
+
+### The app
+
+```bash
+hasami
+```
+
+A player, your notes on the left, the timeline underneath (what was kept of your footage, the cut, pictures, words, your notes), and the editor's explanation, the finish check and your style on the right. While a version is being built you see each step, and you can keep leaving notes.
+
+### The command line
+
+```bash
+hasami new "pricing story" talk.mp4 --style talking-head-short --brief "40 seconds, calm, keep the first-customer story"
+cd ~/Hasami/projects/pricing-story
+hasami cut                              # listen, plan, render a draft, check it
+hasami note "I say this twice, keep the second take" --at 12.5
+hasami note "Captions two words at a time." --always
+hasami revise                           # the next version, from the open notes
+hasami render --final
+```
+
+`hasami help` lists everything. Most commands take `--json`.
+
+### Inside your coding agent
+
+If you would rather stay in Claude Code, Codex, Gemini CLI or another agent, install the skill and let that agent be the editor:
+
+```bash
+hasami install-skill                    # Claude Code (use --target codex | agents | here for others)
+```
+
+Then say: *"Use hasami to make a 30-second vertical clip from talk.mp4."* The agent reads the transcript, writes the plan, and Hasami renders and checks it. See [AGENTS.md](AGENTS.md).
+
+Claude Code users can also add this repository as a plugin marketplace: `/plugin marketplace add OWNER/hasami`.
+
+## How it works
+
+```text
+media/           your footage, pictures, music            (you)
+transcripts/     every word with its time                 (local Whisper)
+style/           STYLE.md · style.json · LESSONS.md       (your taste)
+versions/v001/   edit.json  →  draft.mp4  →  check.json   (the plan, the render, the check)
+notes.json       what you said, pinned to moments         (you)
+```
+
+1. **Hear.** Speech is transcribed with word times.
+2. **Plan.** Your AI reads the transcript, your request, your style and your notes, and writes `edit.json`: which stretches to keep, in what order, where to punch in, where a picture goes, which words to accent. It is a small file you can read and edit by hand.
+3. **Render.** ffmpeg turns the plan into video: cuts moved off any word they would chop, the frame filled for the output shape, captions burned in, music ducked under the voice, loudness set to the target.
+4. **Check.** A program measures what can be measured: a black or slow opening, cuts inside words, dead air, captions that flash by, weak punch-ins, loudness. Findings link to the rule they come from in [knowledge/CRAFT.md](knowledge/CRAFT.md).
+5. **Learn.** Notes about taste are written into `LESSONS.md` and `style.json`.
+
+The model only ever sees text and returns a plan. It never touches your files; everything else is deterministic code. The same plan always renders the same video.
+
+## Your style
+
+Four starter styles ship in [`styles/`](styles/): `talking-head-short`, `punchy-short`, `wide-talk` and `clean-cut`. They are starting points. A style is yours when it carries your lessons.
+
+- Add a reference: Hasami measures its cut rate, pace, length, loudness and opening, and writes your `STYLE.md` from the numbers and from what you say you like about it. It never copies the reference's content.
+- Every style declares five things: the first frame and line, what the viewer knows by second 10, the loops, the payoff, and the feeling and pace.
+- More in [docs/STYLES.md](docs/STYLES.md).
+
+## Documentation
+
+| Read this | When |
+| --- | --- |
+| [docs/PATHS.md](docs/PATHS.md) | You are not sure what to ask for. Every path, with example words. |
+| [knowledge/CRAFT.md](knowledge/CRAFT.md) | What makes a cut good: the rules the editor follows and the check measures. |
+| [knowledge/SCRIPTING.md](knowledge/SCRIPTING.md) | Writing a script that sounds like a person. |
+| [docs/STYLES.md](docs/STYLES.md) | How a style is built, saved, locked and shared. |
+| [docs/SOURCES.md](docs/SOURCES.md) | Where b-roll, 3D, animation and generated shots can come from. |
+| [knowledge/scenes.md](knowledge/scenes.md) | The scene kit behind videos made from words, and how to record your own three.js or canvas page. |
+| [docs/PROVIDERS.md](docs/PROVIDERS.md) | Connecting an AI, a transcriber and a voice. What leaves your computer. |
+| [docs/AUTOMATE.md](docs/AUTOMATE.md) | Running a locked style on its own, and posting through official APIs. |
+| [docs/PLAN.md](docs/PLAN.md) | The `edit.json` format. |
+| [AGENTS.md](AGENTS.md) | For AI agents driving Hasami. |
+
+## Limits
+
+Being clear about what 0.1 is not:
+
+- **Editing scope.** Cuts, reframing with a fixed focus point per clip, punch-ins and slow pushes, captions, titles, picture and video overlays, music, sounds, loudness, and drawn scenes (titles, diagrams, charts, simple 3D) for videos made from words. No subject tracking, colour grading, masking or multi-camera sync. For those, hand the cut to Resolve or Premiere (`hasami export --edl`) or add a clip made elsewhere ([docs/SOURCES.md](docs/SOURCES.md)).
+- **Seeing depends on your AI.** Every editor gets the transcript, your words, file names and measurements. Hasami also hands over pictures: sheets of frames from your footage and the current cut, and the exact frame each note is about with your marked area boxed. A model that can look at pictures uses them (wired for Claude Code and Codex CLI; run once with Claude Code so far). One that cannot still works from the rest, and asks ("where are you in the frame?").
+- **Voices.** Out of the box the only voice is your computer's own, which is plain. One command (`hasami voice setup`) or one button (Voice, on the home page) installs Kokoro, a free, open voice model that sounds natural and runs on your computer. ElevenLabs, Fish Audio, Google Cloud and OpenAI voices work with your own key; they are wired from their documentation and not yet run by the authors. Your own recording always wins.
+- **Pictures.** Scenes are shot in a lit 3D room with a small set of built-in objects (a chip, a phone, a server, cubes, a coin, an orb, a globe, a network, bars). It does not model arbitrary real things, people or places. For those add a photo, footage, a Blender render or a generated shot: **Tools** in the app lists what is installed and gives you a request to hand to your AI. Hasami does not post anywhere.
+- **Tested so far:** on Windows, with Claude Code as the editor (Antigravity with Gemini 4 Neon answers and lists its models; a whole video with it is not yet run), faster-whisper for speech and the Windows voice, on short test recordings and short explainers. Other providers and platforms, references by link or creator name, and your own command as the editor are wired but not yet proven. Reports are welcome.
+- **Quality follows the model.** A strong model cuts for story; a small local one mostly trims.
+- **Word times are approximate.** Cuts are padded to stay off words, and the check flags the ones that are not. Listen to the joins.
+
+## Contributing
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). The most useful contributions are a style you built (with its lessons), a provider you tested, and a craft rule with the evidence behind it.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

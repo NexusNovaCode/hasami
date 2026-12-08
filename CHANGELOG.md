@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First version.
+
+- Edit plan format (`edit.json`) and a renderer that turns it into video with ffmpeg: cuts moved off words, reframing to any shape, punch-ins and slow pushes, picture and video overlays, burned-in captions with accent words, titles, music ducked under the voice, sounds, loudness set to the style's target.
+- Local transcription with word times (faster-whisper), with cloud transcribers as an option.
+- The notes loop: notes pinned to moments, revisions made from them, and taste notes saved as lessons in the style.
+- Styles as folders (`STYLE.md`, `style.json`, `LESSONS.md`), five starter styles, references measured for cut rate, pace and loudness.
+- A finish check with findings linked to the craft canon.
+- Providers: Claude Code, Codex CLI, Gemini CLI, OpenCode, Antigravity, Ollama, and Anthropic, OpenAI-compatible and OpenRouter API keys. A baseline cut when no AI is connected.
+- The local app, the command line, and a skill for coding agents.
+- Videos from words alone: a script, a voice (the computer's own, your recording, or a voice service), and scenes drawn from a kit of fourteen types and recorded through Chrome or Edge. `hasami scene` records any web page that draws by time.
+- Notes about a stretch of time or a marked part of the picture, one-tap "love" and "do not like" reactions, and a time estimate when notes are sent.
+- Pictures for models that can see: frames of the footage, the cut, and the frame each note is about.
+- A tools list (`hasami tools`, Tools in the app) with a setup request to hand to your own AI; you can add entries of your own.
+- A natural voice: `hasami voice setup` installs Kokoro (open, local, free); ElevenLabs, Fish Audio, Google Cloud and OpenAI voices with your own key; held silences in a script; a light finish on every generated voice.
+- Scenes are shot in a lit 3D room (three.js, vendored): depth of field, motion blur, haze, shadows, and real objects with labels that point at them. The explainer style's pace is measured from finished videos.
+- Sound design for videos made from words: a kit of sounds made in code (no files, no licences) and placement from what happens on screen.
+- A new look for the app: a chat-style welcome where you describe the video, drop footage or add a reference; a sidebar with your videos and styles; a Files tab that sorts footage, pictures, sound, references and versions.
+- Your own command as the editor, references by link or creator name, a brand colour and logo in the style, and EDL export for Resolve and Premiere.
+- Plan first: a new video opens a conversation. The editor proposes a plan (title, length, beats) beside the chat, and builds only when you say go or press Build it. A microphone on the home box and in the chat.
+- Pick the AI, the model and the effort from any chat bar. Antigravity and Codex list the models your account has; Claude Code offers Opus, Sonnet and Haiku.
+- Pause the video and type: the note box takes focus, Enter pins the note to that moment, Esc plays on.
+- Videos from words show the thing itself. The editor builds the object a line is about from simple parts (a microwave, a pump, a phone's insides), stands it where it lives (a kitchen counter, a desk), lifts the case off on the word "inside", lights up the part being named, and runs dots along whatever flows. A magnified cell shows molecules jostling, turning and heating up. Labels sit on pills with a leader to the part, and a model or a magnified view says so on screen.
+- The camera works like a film crew's: a shot size and one reasoned move per shot (push in, pull back, arc round, track, tilt), starting already in motion and settling on the line's key word. Two shots of the same thing always differ by a size or 30 degrees, and the same move never runs three times in a row. The check warns when pictures repeat or plain text takes over.
+- A music bed made in code when you add no music: a slow minor progression, a drone and a soft pulse that drops out in each pause the narrator takes. Each pause gets a low hit; cuts between two text scenes stay quiet. Captions in the explainer style sit at the top on a dark band, clear of the platform's buttons.
+- Built-in methods the editor reads before it plans: hooks, open loops and payoffs (`knowledge/RETENTION.md`), writing and delivering a voice-over (`VOICE.md`), sound effects, music and loudness (`SOUND.md`), camera, animation and look (`MOTION.md`), captions (`CAPTIONS.md`). They are starting points: each says when to break it, every number is a starting value, and your notes, `LESSONS.md`, style and references outrank them (`knowledge/README.md`). A style can change the camera director, which cuts get a whoosh, the pause hits, the score's mood, the honesty tags and the scene checks.

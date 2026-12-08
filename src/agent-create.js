@@ -1,0 +1,82 @@
+// What the model reads when a video is made from words alone: first the script, then the pictures.
+import path from 'node:path';
+import { askJson, methodsBlock, referenceBlock, styleBlock } from './agent.js';
+import { phrases } from './plan.js';
+import { ROOT, readText } from './util.js';
+
+const knowledge = (name) => readText(path.join(ROOT, 'knowledge', name));
+
+/** Step 1: the script. */
+export async function planScript(ctx, opts = {}) {
+  const prompt = [
+    '# Task: write the narration for a video made from words alone',
+    'There is no footage. A voice will read what you write, and designed scenes will be drawn to it. Write the script only.',
+    `# What the person asked for\n${ctx.brief}`,
+    `# How to write it\n${knowledge('SCRIPTING.md')}`,
+    methodsBlock(['RETENTION.md', 'VOICE.md']),
+    `# The style\n${styleBlock(ctx.style)}`,
+    referenceBlock(ctx.references),
+    ctx.notes ? `# Notes from the person on the previous version. Follow them.\n${ctx.notes}` : '',
+    ctx.previous ? `# The previous script\n${ctx.previous}` : '',
+    `# Rules for this script
+- Length: aim for the middle of the style's target length at the style's words a minute (pace.words_per_minute, else about 160), unless the request says otherwise. Count the words before you answer.
+- State only what you are sure is true. If the topic needs facts you cannot verify, say so in "asks" and write around them. Never invent a number, a quote or a source.
+- It will be read by a voice, so write for the ear: short sentences, no brackets, no lists, no headings, numbers written the way they are said.
+- The first sentence is the hook. The last sentence pays it off.
+- Pace it like a person. Where a beat should land (before a reveal, after a number, before the payoff) write [pause 0.6] on its own between two sentences; the number is seconds, 0.3 to 2. Two to four in a short script, none inside a sentence. It is the one mark the voice understands; write no other stage directions.
+
+# Reply
+One JSON object:
+{
+  "title": "working title, five words or fewer",
+  "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "" },
+  "script": "the narration as plain text, one sentence per line",
+  "say": "two sentences to the person: the angle you chose and why",
+  "asks": ["facts to confirm, or anything you need. Empty if nothing."]
+}`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return askJson(prompt, opts);
+}
+
+/** Step 2: the pictures, timed to the recorded voice. */
+export async function planScenes(ctx, opts = {}) {
+  const lines = phrases({ words: ctx.words })
+    .map((p) => `P${p.n} [${p.s.toFixed(2)}-${p.e.toFixed(2)}] ${p.text}`)
+    .join('\n');
+  const pictures = Object.entries(ctx.media)
+    .filter(([, m]) => m.kind === 'image')
+    .map(([n]) => `- ${n}`)
+    .join('\n');
+  const prompt = [
+    '# Task: design the pictures for a narrated video',
+    `The narration is recorded (${ctx.duration.toFixed(1)} s). Choose what is on screen at every moment. The picture shows what the voice is saying at that moment; it does not repeat the sentence as text.`,
+    `# The narration, with the time each phrase is spoken\n${lines}`,
+    `# The scene kit\n${knowledge('scenes.md')}`,
+    methodsBlock(['MOTION.md']),
+    `# Frame\n${ctx.format.width}x${ctx.format.height}. Captions of the narration are burned in under the scenes by the renderer, so a scene never needs to repeat the spoken sentence.`,
+    `# Pictures in the project you may use in "image" scenes\n${pictures || '(none)'}`,
+    `# The style\n${styleBlock(ctx.style)}`,
+    ctx.brief ? `# The original request\n${ctx.brief}` : '',
+    ctx.current ? `# The current scenes (change only what the notes ask)\n${JSON.stringify(ctx.current)}` : '',
+    ctx.notes ? `# Notes from the person. Handle every one.\n${ctx.notes}` : '',
+    ctx.errors ? `# Problems with your previous scenes. Fix them.\n${ctx.errors}` : '',
+    `# Reply
+One JSON object:
+{
+  "scenes": [ { "type": "...", "at": 0, "...": "..." } ],
+  "emphasis": ["key words for the captions' accent colour"],
+  "new_script": null,
+  "lessons": [ { "said": "", "rule": "", "check": "" } ],
+  "style_patch": {},
+  "say": "two sentences: what the viewer sees, and any choice the person should check",
+  "asks": []
+}
+"new_script" is null unless a note asks to change what is SAID (the words, the length, the angle). Then put the full new narration there and leave "scenes" empty: the voice is recorded again and you are asked for scenes afterwards.
+"lessons" and "style_patch" follow the same rule as always: only for notes about the person's taste in general.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return askJson(prompt, opts);
+}

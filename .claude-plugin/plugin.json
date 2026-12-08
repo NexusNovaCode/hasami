@@ -1,0 +1,7 @@
+{
+  "name": "hasami",
+  "description": "Edit video by leaving notes. Your agent writes the edit plan; Hasami renders it with ffmpeg, checks it against craft rules and remembers your style.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "keywords": ["video", "editing", "ffmpeg", "captions"]
+}

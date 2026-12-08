@@ -1,0 +1,11 @@
+{
+  "name": "hasami",
+  "owner": { "name": "Hasami" },
+  "plugins": [
+    {
+      "name": "hasami",
+      "source": "./",
+      "description": "Edit video by leaving notes. Your agent writes the edit plan; Hasami renders it, checks it and remembers your style."
+    }
+  ]
+}

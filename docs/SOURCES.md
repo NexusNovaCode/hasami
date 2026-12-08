@@ -1,0 +1,86 @@
+# Where footage and graphics can come from
+
+Hasami cuts, frames, captions and mixes what is in a project's `media/` folder. It does not make pictures. This page lists the realistic sources for a shot the editor asks for, what each is good at, and how to hand the result back.
+
+The handoff is always the same: **put a video, image or sound file in `media/`**, then tell the editor it is there ("the b-roll is in, use it where I describe the dashboard"). Any tool that can export an `.mp4`, `.png` or `.wav` fits.
+
+## Pick by what the shot is
+
+| The shot | Best source | Why |
+| --- | --- | --- |
+| You, your product, your place, your customer | Your own camera or phone | Real beats generated. Viewers can tell, and trust follows. |
+| A screen: an app, a site, a dashboard | A screen recording | It is the real thing. Record at the output's shape if you can. |
+| A generic action or place ("hands typing", "city at night") | Licensed stock (Pexels, Pixabay, a paid library) | Search for an action or emotion, not a noun. Keep the licence. |
+| A number, a chart, a diagram, kinetic type | Code-rendered video: Remotion or HyperFrames | Exact, repeatable, on brand. |
+| A product in 3D, an exploded view, a globe, a camera move through a space | Blender (rendered) or three.js (rendered from a browser) | Full control of light and camera. |
+| Something that cannot be filmed and does not need to be exact | An AI video or image generator | Fast. Check every frame: hands, text and logos break. |
+| A voice-over | Your own voice, or a text-to-speech tool you have the rights to | Record in a quiet room; the editor levels it. |
+| Music | A library you have a licence for | Never a commercial track without a licence. |
+
+## Notes on each source
+
+### Your own footage
+
+- Film a few seconds of stillness before and after each take: it gives the cut room.
+- Film wider than you think. A vertical crop needs your face away from the edges.
+- When the editor asks for a shot, it describes the action, the framing and the length. Film that, drop it in.
+
+### Stock
+
+- Search for a verb or a feeling: "woman jumping with joy", not "woman".
+- Save where each file came from and its licence next to it (a `SOURCES.txt` in `media/` is enough). You will be asked one day.
+
+### Code-rendered graphics (Remotion, HyperFrames)
+
+Both turn code into video, so a chart or title can be regenerated when the numbers change.
+
+- **Remotion** (React). Render a composition to `.mp4`, or to a transparent `.mov`/`.webm` for an overlay. Its documentation and agent skills cover the rest.
+- **HyperFrames** (HTML and GSAP). Same idea from plain HTML.
+
+Ask your coding agent: "Make a 4-second 1080×1920 animation of the number going from 0 to 12,000 in the style colours, render it to `media/count.mp4`." Then tell the editor where to use it.
+
+Match the frame size and frame rate in the project's `style.json`, and keep text inside the safe area (clear of the top 14 percent and the bottom 35 percent on vertical video).
+
+### 3D (Blender, three.js)
+
+- **Blender**: render a frame sequence or a video, headless if you like (`blender -b scene.blend -a`). Good for product shots, exploded views, anything with real light.
+- **three.js**: render from a browser to frames, then to video with ffmpeg. Good for interactive-looking scenes, data in space, globes.
+- Use them for what a camera cannot do. A 3D shot that looks like a cheap render is worse than no shot.
+
+### AI video and image generators (Higgsfield, Kling, Veo, Runway, Sora and others)
+
+We have less first-hand experience here than with the sources above, so this is general guidance, and each tool's own guide is the authority on how to prompt it.
+
+- Write the prompt like a shot list line: subject, action, framing, lens, light, camera move, length. "Make it cinematic" is not a direction.
+- Generate the still first, then animate it. It is cheaper to fix a picture than a clip.
+- Keep generated clips short (2 to 5 seconds) and use them where the voice describes, not where it claims.
+- Watch every frame of the range you use. Reject warped hands, melted text, wrong logos and flicker.
+- Never generate a photo, a document or a quote of a real person and present it as real. If the thing does not exist, say so on screen or use a clearly illustrative picture.
+- Check the tool's terms for commercial use before you post.
+
+## Sound effects and music
+
+**Built in, nothing to download.** Videos made from words get sound design on their own. Hasami makes a small kit of sounds from arithmetic (two whooshes, a swish, a pop, a tick, a riser, a low hit, a chime), so there is no file to license and no service to call. A second part decides where they go: a scene change gets a whoosh whose peak lands on the cut, an object arriving gets the long one, each bar or list item gets a pop on its moment, a label gets a tick, the opening gets the low hit and the payoff the chime. When two events collide the stronger one wins, and no ten seconds gets crowded. They sit well under the voice.
+
+Change it with a note: "no sound effects", "quieter effects", "fewer whooshes". In `style.json` that is `"sfx": { "enabled": false }`, `"gain_db": -4` or `"density": 5`.
+
+**Your own sounds.** Add any sound file to the project and tell the editor where it goes ("put impact.wav on the word 'gone'"). Free places to get them without an API. Check the licence shown on each file before you publish; the notes below are a guide, not a guarantee:
+
+| Where | What it has | Licence to look for |
+| --- | --- | --- |
+| [Freesound](https://freesound.org) | A huge community library of recorded sounds. Free account to download. | Filter by "Creative Commons 0" for sounds with no conditions. Others need credit or forbid commercial use. |
+| [Pixabay](https://pixabay.com/sound-effects/) | Sound effects and music | Its own licence: free to use, no credit required. |
+| [Mixkit](https://mixkit.co/free-sound-effects/) | A curated set of effects and music | Its own free licence; read the item's licence type. |
+| [Kenney](https://kenney.nl/assets) | Interface and game sound packs | CC0. |
+| [YouTube Audio Library](https://studio.youtube.com) | Music and effects, inside YouTube Studio | Free for YouTube videos; some tracks need credit. |
+| [earshot](https://github.com/Leonxlnx/earshot) | Sounds made by code, like the built-in kit but many more | MIT. Your AI can render the ones you want into the project. |
+
+**Music.** Hasami does not make music. Add a file named `music.mp3` (or `bed`, `track`, `song`) and it is laid under the voice and ducked. The sources above have music too; AI music tools work the same way: your AI saves the file into the project.
+
+## Telling the editor what you added
+
+- "broll-dashboard.mp4 is in. Use it from where I say 'open the dashboard' until 'that's it'."
+- "logo.png is in. Put it top-right for the whole video." (`pip` layout)
+- "music.mp3 is in. Quiet, and drop it out for the last line."
+
+Or just add the files and say "use what I added where it fits". The editor reads the file names, so name them for what they show.

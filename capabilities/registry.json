@@ -1,0 +1,317 @@
+{
+  "note": "Everything Hasami uses or can work with. Add your own entries to capabilities.json in your Hasami folder; same shape. 'wired' means Hasami calls it itself. Not wired means your AI makes a file with it and puts the file in the project's media folder.",
+  "items": [
+    {
+      "id": "ffmpeg",
+      "group": "Engine",
+      "name": "ffmpeg",
+      "gives": "Cutting, framing, captions, mixing, rendering.",
+      "wired": true,
+      "detect": {
+        "special": "ffmpeg"
+      },
+      "tip": "Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg · Linux: sudo apt install ffmpeg"
+    },
+    {
+      "id": "ai",
+      "group": "Engine",
+      "name": "Your AI",
+      "gives": "Reads the transcript, your style and your notes, and writes the edit.",
+      "wired": true,
+      "detect": {
+        "special": "ai"
+      },
+      "tip": "Click the AI chip in the top bar, or run: hasami connect"
+    },
+    {
+      "id": "transcriber",
+      "group": "Engine",
+      "name": "Transcriber (Whisper)",
+      "gives": "Hears your footage: captions and cuts that land between words.",
+      "wired": true,
+      "detect": {
+        "special": "transcriber"
+      },
+      "tip": "pip install faster-whisper   (free, runs on this computer)"
+    },
+    {
+      "id": "browser",
+      "group": "Engine",
+      "name": "Chrome, Edge or Chromium",
+      "gives": "Draws scenes for videos made from words: diagrams, charts, 3D, and any web page you write (three.js, SVG, canvas).",
+      "wired": true,
+      "detect": {
+        "special": "browser"
+      },
+      "tip": "Install any Chromium-based browser, or set HASAMI_BROWSER to its path."
+    },
+    {
+      "id": "kokoro",
+      "group": "Voice",
+      "name": "Kokoro (natural voice, on this computer)",
+      "gives": "A natural narration voice that is free, open (Apache 2.0) and never leaves this computer. Eight languages.",
+      "wired": true,
+      "detect": {
+        "special": "local-voice"
+      },
+      "tip": "Run: hasami voice setup   (or press Install under Voice in the app). About 350 MB, needs Python 3.10 to 3.13."
+    },
+    {
+      "id": "system-voice",
+      "group": "Voice",
+      "name": "This computer's voice",
+      "gives": "A plain narration voice with nothing to install. The last resort.",
+      "wired": true,
+      "detect": {
+        "special": "system-voice"
+      },
+      "tip": "Built into Windows and macOS. On Linux: sudo apt install espeak-ng"
+    },
+    {
+      "id": "elevenlabs",
+      "group": "Voice",
+      "name": "ElevenLabs",
+      "gives": "Natural narration voices, including your own cloned voice.",
+      "wired": true,
+      "untested": true,
+      "detect": {
+        "env": "ELEVENLABS_API_KEY"
+      },
+      "tip": "Run: hasami voice use elevenlabs --key   (or Voice in the app). ELEVENLABS_VOICE_ID picks the voice.",
+      "paid": true
+    },
+    {
+      "id": "fish",
+      "group": "Voice",
+      "name": "Fish Audio",
+      "gives": "Natural voices and a large voice library, with a free developer tier.",
+      "wired": true,
+      "untested": true,
+      "detect": {
+        "env": "FISH_API_KEY"
+      },
+      "tip": "Create a key at fish.audio (Developers), then: hasami voice use fish --key. FISH_VOICE_ID picks a voice.",
+      "url": "https://fish.audio"
+    },
+    {
+      "id": "google-voice",
+      "group": "Voice",
+      "name": "Google Cloud voices",
+      "gives": "Natural voices in many languages.",
+      "wired": true,
+      "untested": true,
+      "detect": {
+        "env": "GOOGLE_TTS_API_KEY"
+      },
+      "tip": "Enable Text-to-Speech in Google Cloud, create an API key, then: hasami voice use google --key.",
+      "paid": true
+    },
+    {
+      "id": "openai-voice",
+      "group": "Voice",
+      "name": "OpenAI voice",
+      "gives": "Natural narration voices.",
+      "wired": true,
+      "untested": true,
+      "detect": {
+        "env": "OPENAI_API_KEY"
+      },
+      "tip": "Run: hasami voice use openai --key   (or Voice in the app). OPENAI_TTS_VOICE picks the voice.",
+      "paid": true
+    },
+    {
+      "id": "own-voice",
+      "group": "Voice",
+      "name": "Your own recording",
+      "gives": "The best voice for your channel is yours.",
+      "wired": true,
+      "detect": {
+        "always": true
+      },
+      "tip": "Record the script on your phone, name the file narration.m4a (or .wav, .mp3) and add it to the project. Hasami uses it instead of a generated voice."
+    },
+    {
+      "id": "yt-dlp",
+      "group": "References",
+      "name": "yt-dlp",
+      "gives": "Add a reference by link or by a creator's name instead of a file.",
+      "wired": true,
+      "detect": {
+        "bin": [
+          "yt-dlp"
+        ],
+        "module": "yt_dlp"
+      },
+      "tip": "pip install yt-dlp"
+    },
+    {
+      "id": "threejs",
+      "group": "Pictures",
+      "name": "three.js",
+      "gives": "Real 3D scenes: products, spaces, data in depth. Written as a web page and recorded by Hasami.",
+      "wired": true,
+      "detect": {
+        "special": "browser"
+      },
+      "tip": "Nothing to install. Ask your AI: \"write a three.js page that defines window.__seek(t) and record it with hasami scene\". See knowledge/scenes.md."
+    },
+    {
+      "id": "hyperframes",
+      "group": "Pictures",
+      "name": "HyperFrames",
+      "gives": "Designed motion graphics from HTML and GSAP: titles, kinetic type, overlays.",
+      "wired": false,
+      "detect": {
+        "bin": [
+          "hyperframes"
+        ]
+      },
+      "tip": "npm install -g hyperframes. Your AI renders a clip and adds it to the project.",
+      "url": "https://hyperframes.dev"
+    },
+    {
+      "id": "remotion",
+      "group": "Pictures",
+      "name": "Remotion",
+      "gives": "Motion graphics written in React, rendered to video.",
+      "wired": false,
+      "detect": {
+        "bin": [
+          "remotion"
+        ]
+      },
+      "tip": "Your AI creates a Remotion project (npx create-video), renders a clip and adds it. Check Remotion's licence if you are a company.",
+      "url": "https://remotion.dev"
+    },
+    {
+      "id": "blender",
+      "group": "Pictures",
+      "name": "Blender",
+      "gives": "Rendered 3D: product shots, exploded views, lit scenes.",
+      "wired": false,
+      "detect": {
+        "bin": [
+          "blender"
+        ],
+        "paths": [
+          "%PROGRAMFILES%/Blender Foundation",
+          "%LOCALAPPDATA%/Programs/Blender",
+          "/Applications/Blender.app"
+        ]
+      },
+      "tip": "Install from blender.org. Your AI can run it without opening it (blender -b file.blend -a) and add the render to the project.",
+      "url": "https://blender.org"
+    },
+    {
+      "id": "higgsfield",
+      "group": "Pictures",
+      "name": "Higgsfield",
+      "gives": "Generated video and images: shots that cannot be filmed.",
+      "wired": false,
+      "detect": {
+        "env": "HIGGSFIELD_API_KEY"
+      },
+      "tip": "Connect Higgsfield to your AI (its MCP or API key; see Higgsfield's own setup guide). Your AI generates a clip, checks every frame, and adds it to the project.",
+      "url": "https://higgsfield.ai",
+      "paid": true
+    },
+    {
+      "id": "other-generators",
+      "group": "Pictures",
+      "name": "Other generators (Veo, Kling, Runway, Sora, image models)",
+      "gives": "The same as above with a different look or price.",
+      "wired": false,
+      "detect": {
+        "never": true
+      },
+      "tip": "Any tool your AI can reach works: it saves an .mp4 or .png into the project's media folder."
+    },
+    {
+      "id": "stock",
+      "group": "Pictures",
+      "name": "Stock footage (Pexels, Pixabay)",
+      "gives": "Licensed b-roll for generic actions and places.",
+      "wired": false,
+      "detect": {
+        "env": "PEXELS_API_KEY"
+      },
+      "tip": "Get a free API key at pexels.com/api and set PEXELS_API_KEY. Your AI searches, downloads and adds the clip, and records the licence.",
+      "url": "https://www.pexels.com/api/"
+    },
+    {
+      "id": "resolve",
+      "group": "Finishing",
+      "name": "DaVinci Resolve",
+      "gives": "Finish by hand: colour, sound, effects. Hasami hands over the cut as an EDL.",
+      "wired": true,
+      "detect": {
+        "paths": [
+          "%PROGRAMFILES%/Blackmagic Design/DaVinci Resolve/Resolve.exe",
+          "/Applications/DaVinci Resolve/DaVinci Resolve.app"
+        ]
+      },
+      "tip": "Run: hasami export --edl   then File > Import > Timeline in Resolve. The cut arrives; captions, pictures and zooms do not."
+    },
+    {
+      "id": "premiere",
+      "group": "Finishing",
+      "name": "Premiere Pro",
+      "gives": "Finish by hand. Hasami hands over the cut as an EDL.",
+      "wired": true,
+      "detect": {
+        "glob": [
+          "%PROGRAMFILES%/Adobe/Adobe Premiere Pro*",
+          "/Applications/Adobe Premiere Pro*"
+        ]
+      },
+      "tip": "Run: hasami export --edl   then File > Import in Premiere."
+    },
+    {
+      "id": "after-effects",
+      "group": "Finishing",
+      "name": "After Effects, Fusion, Flame and other effects tools",
+      "gives": "Effects shots made by you or an artist.",
+      "wired": false,
+      "detect": {
+        "glob": [
+          "%PROGRAMFILES%/Adobe/Adobe After Effects*",
+          "/Applications/Adobe After Effects*"
+        ]
+      },
+      "tip": "Render the shot to .mp4 or .mov and add it to the project. Tell the editor where it goes."
+    },
+    {
+      "id": "sfx-kit",
+      "group": "Sound",
+      "name": "Built-in sound effects",
+      "gives": "Whooshes, pops, ticks, a riser, a hit and a chime, made in code and placed from what happens on screen.",
+      "wired": true,
+      "detect": {
+        "always": true
+      },
+      "tip": "Nothing to install. Turn off or tune with a note (\"no sound effects\", \"quieter effects\")."
+    },
+    {
+      "id": "sfx-libraries",
+      "group": "Sound",
+      "name": "Free sound libraries (Freesound, Pixabay, Mixkit, Kenney)",
+      "gives": "Recorded effects and music you download yourself. No API needed.",
+      "wired": false,
+      "detect": {
+        "never": true
+      },
+      "tip": "Download the file, check its licence, add it to the project and tell the editor where it goes. See docs/SOURCES.md."
+    },
+    {
+      "id": "music",
+      "group": "Sound",
+      "name": "Music",
+      "gives": "A bed under the voice, ducked automatically.",
+      "wired": true,
+      "detect": {
+        "always": true
+      },
+      "tip": "Add a file named music.mp3 to the project. Hasami does not make music; any library or AI music tool your AI can reach works."
+    }
+  ]
+}

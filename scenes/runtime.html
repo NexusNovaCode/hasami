@@ -1,0 +1,571 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Hasami's built-in scene kit. One page draws the whole picture track of a video.
+// window.__data = { width, height, duration, theme, safe, scenes: [{ type, at, dur, ... }] }
+// window.__seek(t) draws exactly second t. Nothing depends on the clock, so every render is identical.
+const D = window.__data || { width: 1080, height: 1920, duration: 5, scenes: [{ type: 'title', at: 0, dur: 5, text: 'Hasami scene kit' }] };
+const W = D.width, H = D.height;
+const T = Object.assign({ bg: '#0b0d12', bg2: '#141a26', fg: '#f4f1ea', muted: '#9aa3b2', accent: '#ffd23f', accent2: '#7cc4ff', hot: '#ff7a3d', cold: '#5ab8ff', font: '"Inter","Segoe UI Variable Display","Segoe UI","Helvetica Neue",Arial,sans-serif', serif: '"Iowan Old Style","Palatino Linotype",Georgia,serif' }, D.theme || {});
+const S = Object.assign({ top: 0.12, bottom: 0.3, side: 0.08 }, D.safe || {});
+const cv = document.getElementById('c');
+cv.width = W; cv.height = H;
+let g = cv.getContext('2d');
+const U = (Math.min(W, H) / 1080) * (W > H ? 1 : 1.3); // one design unit; a little larger on phone-shaped frames
+const box = { x: W * S.side, y: H * S.top, w: W * (1 - 2 * S.side), h: H * (1 - S.top - S.bottom) };
+const wide = W > H;
+// The 3D stage (stage3d.js) loads after this script. If it cannot (no WebGL, a blocked file), scenes are drawn flat.
+let stage = null;
+window.__kit = { D, T, S, W, H };
+window.__stageReady = D.flat ? Promise.resolve() : new Promise((res) => { window.__setStage = (st) => { stage = st; res(); }; setTimeout(res, 15000); });
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const ease = (p) => { p = clamp(p); return 1 - Math.pow(1 - p, 3); };
+const inOut = (p) => { p = clamp(p); return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+const back = (p) => { p = clamp(p); const c = 1.70158; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+const lerp = (a, b, p) => a + (b - a) * p;
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rgba = (hex, a) => { const n = parseInt(hex.replace('#', ''), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+const bare = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}%$]/gu, '');
+
+function font(size, weight = 700, family = T.font, style = '') { g.font = `${style} ${weight} ${size}px ${family}`; }
+function wrap(text, maxW) {
+  const lines = [];
+  for (const para of String(text).split('\n')) {
+    let cur = '';
+    for (const word of para.split(/\s+/).filter(Boolean)) {
+      const next = cur ? cur + ' ' + word : word;
+      if (g.measureText(next).width > maxW && cur) { lines.push(cur); cur = word; } else cur = next;
+    }
+    if (cur) lines.push(cur);
+  }
+  return lines;
+}
+function fit(text, maxW, maxH, start, weight = 800, family = T.font, lh = 1.12, style = '') {
+  let size = start;
+  for (; size > 18 * U; size *= 0.94) {
+    font(size, weight, family, style);
+    const lines = wrap(text, maxW);
+    const widest = Math.max(...lines.map((l) => g.measureText(l).width));
+    if (lines.length * size * lh <= maxH && widest <= maxW) return { size, lines, lh: size * lh };
+  }
+  font(size, weight, family, style);
+  return { size, lines: wrap(text, maxW), lh: size * lh };
+}
+// Words rise in one after another. Words in `emph` take the accent colour.
+function words(layout, x, y, lt, o = {}) {
+  const emph = new Set((o.emph || []).map(bare));
+  const align = o.align || 'left';
+  const per = o.per ?? 0.07;
+  let i = 0;
+  g.textBaseline = 'alphabetic';
+  layout.lines.forEach((line, li) => {
+    const lw = g.measureText(line).width;
+    let cx = align === 'center' ? x - lw / 2 : x;
+    const by = y + li * layout.lh;
+    for (const w of line.split(' ')) {
+      const p = ease((lt - (o.delay || 0) - i * per) / 0.42);
+      if (p > 0) {
+        g.globalAlpha = (o.alpha ?? 1) * p;
+        g.fillStyle = emph.has(bare(w)) ? T.accent : o.color || T.fg;
+        g.fillText(w, cx, by + (1 - p) * layout.size * 0.35);
+      }
+      cx += g.measureText(w + ' ').width;
+      i++;
+    }
+  });
+  g.globalAlpha = 1;
+  return i;
+}
+function label(text, x, y, lt, o = {}) {
+  const size = (o.size || 30) * U;
+  font(size, 700);
+  const p = ease((lt - (o.delay || 0)) / 0.4);
+  if (p <= 0) return;
+  g.globalAlpha = p * (o.alpha ?? 1);
+  g.fillStyle = o.color || T.accent;
+  g.textAlign = o.align || 'left';
+  g.textBaseline = 'alphabetic';
+  g.fillText(String(text).toUpperCase().split('').join(String.fromCharCode(8202)), x, y);
+  g.textAlign = 'left';
+  g.globalAlpha = 1;
+}
+function rrect(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+// A simple camera: points in space, turned and projected onto the frame.
+function project(p, ry, rx, cx, cy, scale, depth = 3.2) {
+  const cyy = Math.cos(ry), sy = Math.sin(ry), cxx = Math.cos(rx), sx = Math.sin(rx);
+  const x = p[0] * cyy + p[2] * sy;
+  let z = -p[0] * sy + p[2] * cyy;
+  const y = p[1] * cxx - z * sx;
+  z = p[1] * sx + z * cxx;
+  const k = depth / (depth + z);
+  return [cx + x * scale * k, cy + y * scale * k, k, z];
+}
+
+function background(t) {
+  const grad = g.createLinearGradient(0, 0, W * 0.3, H);
+  grad.addColorStop(0, T.bg2);
+  grad.addColorStop(1, T.bg);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+  // Two slow lights, so no frame is ever frozen.
+  for (const [i, col] of [[0, T.accent2], [1, T.accent]]) {
+    const x = W * (0.5 + 0.38 * Math.sin(t * 0.11 + i * 2.4)), y = H * (0.42 + 0.3 * Math.cos(t * 0.085 + i * 1.7));
+    const r = Math.max(W, H) * 0.55;
+    const glow = g.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, rgba(col, i ? 0.07 : 0.11));
+    glow.addColorStop(1, rgba(col, 0));
+    g.fillStyle = glow;
+    g.fillRect(0, 0, W, H);
+  }
+  const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.8);
+  v.addColorStop(0, 'rgba(0,0,0,0)');
+  v.addColorStop(1, 'rgba(0,0,0,0.45)');
+  g.fillStyle = v;
+  g.fillRect(0, 0, W, H);
+}
+
+const images = {};
+// When the 3D stage is running, these scenes are real things in it. Here only their words are drawn,
+// pinned to where the things are in the frame.
+function shadowText(on) { g.shadowColor = on ? 'rgba(0,0,0,0.55)' : 'transparent'; g.shadowBlur = on ? 18 * U : 0; }
+// Words that belong to a thing: a dot on the part, a leader that draws out, the words on a pill. The key part's pill
+// takes the accent, with ink or paper words by contrast. Pills keep inside the platform's safe sides and off each other.
+function inkOn(hex) { const n = parseInt(String(hex).replace('#', ''), 16), l = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; return l > 0.55 ? '#121418' : '#ffffff'; }
+function pill(text, sub, a, p, key, placed) {
+  const size = 30 * U, subSize = 22 * U, padX = 18 * U, padY = 11 * U;
+  const caps = String(text).toUpperCase().split('').join(String.fromCharCode(8202));
+  font(size, 800);
+  const tw = Math.min(g.measureText(caps).width, W * 0.5);
+  font(subSize, 600);
+  const sw = sub ? Math.min(g.measureText(sub).width, W * 0.5) : 0;
+  const pw = Math.max(tw, sw) + padX * 2, ph = size + padY * 2 + (sub ? subSize * 1.25 : 0);
+  const left = W * 0.111, right = W * 0.822, top = box.y + 10 * U, bottom = box.y + box.h - ph;
+  const towardLeft = a[0] > W / 2;
+  let x = towardLeft ? a[0] - 150 * U - pw : a[0] + 150 * U;
+  if (x < left) x = Math.min(a[0] + 90 * U, right - pw);
+  if (x + pw > right) x = Math.max(left, a[0] - 90 * U - pw);
+  let y = clamp(a[1] - 150 * U - ph / 2, top, bottom);
+  // never on top of a pill already placed: step up or down until it clears
+  const hit = () => placed.some((r) => x < r.x + r.w + 10 * U && x + pw + 10 * U > r.x && y < r.y + r.h + 16 * U && y + ph + 16 * U > r.y);
+  for (let k = 0, y0 = y; k < 8 && hit(); k++) y = clamp(y0 + (k % 2 ? 1 : -1) * (Math.floor(k / 2) + 1) * (ph + 20 * U), top, bottom);
+  placed.push({ x, y, w: pw, h: ph });
+  const ex = x + pw / 2 > a[0] ? x : x + pw, ey = y + ph / 2;
+  shadowText(false);
+  g.globalAlpha = p;
+  g.strokeStyle = 'rgba(10,12,16,0.55)'; g.lineWidth = 5 * U;
+  g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(lerp(a[0], ex, ease(p * 1.4)), lerp(a[1], ey, ease(p * 1.4))); g.stroke();
+  g.strokeStyle = rgba(T.fg, 0.95); g.lineWidth = 2.2 * U; g.stroke();
+  g.fillStyle = key ? T.accent : T.fg; g.beginPath(); g.arc(a[0], a[1], 7 * U, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(10,12,16,0.6)'; g.lineWidth = 2 * U; g.stroke();
+  const q = ease((p - 0.35) / 0.65);
+  if (q > 0) {
+    const yy = y + (1 - q) * 10 * U;
+    g.globalAlpha = q;
+    rrect(x, yy, pw, ph, Math.min(ph / 2, 26 * U)); g.fillStyle = key ? T.accent : 'rgba(14,16,21,0.88)'; g.fill();
+    if (!key) { g.strokeStyle = rgba(T.fg, 0.22); g.lineWidth = 1.5 * U; g.stroke(); }
+    const ink = key ? inkOn(T.accent) : T.fg;
+    font(size, 800); g.fillStyle = ink; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.fillText(caps, x + padX, yy + padY + size * 0.82, W * 0.5);
+    if (sub) { font(subSize, 600); g.globalAlpha = q * 0.85; g.fillText(sub, x + padX, yy + padY + size + subSize * 1.05, W * 0.5); }
+  }
+  g.globalAlpha = 1;
+}
+// The honesty tag: a model or a magnified view says so, small, at the top of the picture.
+function tag(text, lt) {
+  const p = ease((lt - 0.15) / 0.4);
+  if (p <= 0) return;
+  shadowText(false);
+  font(19 * U, 700);
+  const caps = String(text).toUpperCase().split('').join(String.fromCharCode(8202)), w = g.measureText(caps).width + 22 * U, h = 34 * U;
+  g.globalAlpha = p * 0.92;
+  rrect(W * 0.111, box.y - h - 6 * U, w, h, 6 * U); g.fillStyle = 'rgba(14,16,21,0.7)'; g.fill();
+  g.fillStyle = rgba(T.fg, 0.8); g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillText(caps, W * 0.111 + 11 * U, box.y - h / 2 - 6 * U + 1);
+  g.globalAlpha = 1;
+}
+const TEXT3D = {
+  globe(s, lt) {
+    if (s.text) { const L = fit(s.text, box.w, box.h * 0.22, 70 * U, 800); font(L.size, 800); words(L, W / 2, box.y + box.h - L.lines.length * L.lh + L.size * 0.6, lt, { align: 'center', emph: s.emphasis, delay: 0.5 }); }
+  },
+  particles(s, lt) {
+    if (s.text) { const L = fit(s.text, box.w, box.h * 0.6, 96 * U, 800); font(L.size, 800); words(L, W / 2, box.y + (box.h - L.lines.length * L.lh) / 2 + L.size * 0.8, lt, { align: 'center', emph: s.emphasis, delay: 0.2 }); }
+  },
+  network(s, lt) {
+    if (s.title) { const L = fit(s.title, box.w, box.h * 0.2, 64 * U, 800); font(L.size, 800); words(L, W / 2, box.y + L.size, lt, { align: 'center', emph: s.emphasis }); }
+    if (s.caption) { const L = fit(s.caption, box.w, box.h * 0.12, 40 * U, 500); font(L.size, 500); words(L, W / 2, box.y + box.h - L.lines.length * L.lh + L.size * 0.6, lt, { align: 'center', color: T.muted, delay: 0.8, per: 0.03 }); }
+  },
+  bars(s, lt, sc, t, shot) {
+    const items = (s.items || []).slice(0, 6), pts = stage.anchors(shot);
+    if (s.title) { const L = fit(s.title, box.w, box.h * 0.18, 60 * U, 800); font(L.size, 800); words(L, W / 2, box.y + L.size * 0.9, lt, { align: 'center', emph: s.emphasis }); }
+    items.forEach((it, i) => {
+      if (!pts[i]) return;
+      const p = ease((lt - 0.35 - i * 0.16) / 0.8), hi = String(s.highlight ?? '') === String(it.label), top = stage.project(pts[i].top), base = stage.project(pts[i].base);
+      g.globalAlpha = ease((lt - 0.5 - i * 0.16) / 0.4);
+      g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+      font((items.length > 4 ? 34 : 42) * U, 800); g.fillStyle = hi ? T.accent : T.fg;
+      g.fillText((s.prefix || '') + Math.round((Number(it.value) || 0) * p).toLocaleString('en-US') + (s.unit || ''), top[0], top[1]);
+      font((items.length > 4 ? 24 : 28) * U, 600); g.fillStyle = hi ? T.fg : T.muted;
+      g.fillText(String(it.label), base[0], base[1] + 44 * U);
+      g.textAlign = 'left'; g.globalAlpha = 1;
+    });
+  },
+  object(s, lt, sc, t, shot) {
+    if (s.title) label(s.title, W / 2, box.y + 36 * U, lt, { align: 'center' });
+    const placed = [];
+    // A built object or a cell: labels on its parts, each arriving when the part is named.
+    for (const l of stage.labels(shot)) {
+      if (!l.pos || !l.text) continue;
+      const p = ease((t - l.at) / 0.45), gone = l.hide != null ? 1 - ease((t - l.hide) / 0.4) : 1;
+      if (p <= 0 || gone <= 0) continue;
+      pill(l.text, l.sub, stage.project(l.pos), p * gone, l.key, placed);
+    }
+    // A ready-made object: its callouts, in turn.
+    const outs = (s.callouts || []).slice(0, 4), pts = stage.anchors(shot);
+    outs.forEach((c, i) => {
+      const text = typeof c === 'string' ? c : c.label, at = (s.times?.[i] ?? s.at + 0.8 + i * 0.9) - s.at, p = ease((lt - at) / 0.45), a = pts[i] && stage.project(pts[i]);
+      if (!text || !a || p <= 0) return;
+      pill(text, typeof c === 'object' ? c.sub : '', a, p, i === 0, placed);
+    });
+    if (s.label) { const L = fit(s.label, box.w, box.h * 0.16, 56 * U, 800); font(L.size, 800); words(L, W / 2, box.y + box.h - L.lines.length * L.lh + L.size * 0.6, lt, { align: 'center', emph: s.emphasis, delay: 0.4 }); }
+  },
+};
+
+const DRAW = {
+  // Without the 3D stage an object is its words.
+  object(s, lt, sc, t) { DRAW.statement({ ...s, text: s.label || s.title || (s.callouts || []).map((c) => (typeof c === 'string' ? c : c.label)).join(' · ') }, lt, sc, t); },
+  title(s, lt) {
+    if (s.kicker) label(s.kicker, wide ? box.x : W / 2, box.y + 40 * U, lt, { align: wide ? 'left' : 'center' });
+    const L = fit(s.text || '', box.w, box.h * 0.6, (wide ? 120 : 132) * U, 800);
+    const total = L.lines.length * L.lh;
+    const y0 = box.y + (box.h - total) / 2 + L.size * 0.8 - (s.sub ? 30 * U : 0);
+    font(L.size, 800);
+    const n = words(L, wide ? box.x : W / 2, y0, lt, { emph: s.emphasis, align: wide ? 'left' : 'center', delay: 0.1 });
+    if (s.sub) {
+      const Ls = fit(s.sub, box.w, box.h * 0.2, 46 * U, 500);
+      font(Ls.size, 500);
+      words(Ls, wide ? box.x : W / 2, y0 + total + 24 * U, lt, { color: T.muted, align: wide ? 'left' : 'center', delay: 0.2 + n * 0.07, per: 0.03 });
+    }
+  },
+  statement(s, lt) {
+    const L = fit(s.text || '', box.w, box.h * 0.8, 92 * U, 700, T.font, 1.2);
+    font(L.size, 700);
+    const total = L.lines.length * L.lh;
+    words(L, wide ? box.x : W / 2, box.y + (box.h - total) / 2 + L.size * 0.8, lt, { emph: s.emphasis, align: wide ? 'left' : 'center', per: s.per ?? 0.09 });
+  },
+  quote(s, lt) {
+    const L = fit('“' + (s.text || '') + '”', box.w, box.h * 0.7, 84 * U, 500, T.serif, 1.25, 'italic');
+    font(L.size, 500, T.serif, 'italic');
+    const total = L.lines.length * L.lh;
+    const y0 = box.y + (box.h - total) / 2 + L.size * 0.8;
+    const n = words(L, box.x, y0, lt, { emph: s.emphasis });
+    if (s.by) label(s.by, box.x, y0 + total + 30 * U, lt, { delay: 0.3 + n * 0.07, color: T.muted });
+  },
+  bullets(s, lt, sc) {
+    const items = s.items || [];
+    let y = box.y + 30 * U;
+    if (s.title) {
+      const L = fit(s.title, box.w, box.h * 0.22, 74 * U, 800);
+      font(L.size, 800);
+      words(L, box.x, y + L.size * 0.8, lt, { emph: s.emphasis });
+      y += L.lines.length * L.lh + 40 * U;
+    }
+    const rowH = Math.min(150 * U, (box.y + box.h - y) / Math.max(1, items.length));
+    y += (box.y + box.h - y - rowH * items.length) * 0.35;
+    items.forEach((it, i) => {
+      const at = s.times?.[i] !== undefined ? s.times[i] - sc.at : 0.5 + i * Math.min(1.1, (sc.dur - 1.2) / Math.max(1, items.length));
+      const p = ease((lt - at) / 0.5);
+      if (p <= 0) return;
+      const yy = y + i * rowH + (1 - p) * 30 * U;
+      g.globalAlpha = p;
+      const later = items.findIndex((_, j) => j > i && lt > (s.times?.[j] !== undefined ? s.times[j] - sc.at : 0.5 + j * Math.min(1.1, (sc.dur - 1.2) / items.length))) !== -1;
+      g.fillStyle = later ? rgba(T.accent, 0.35) : T.accent;
+      font(34 * U, 800);
+      g.textBaseline = 'middle';
+      g.fillText(String(i + 1).padStart(2, '0'), box.x, yy + rowH * 0.42);
+      const L = fit(String(it), box.w - 90 * U, rowH * 0.9, 52 * U, 600, T.font, 1.15);
+      font(L.size, 600);
+      g.fillStyle = later ? T.muted : T.fg;
+      L.lines.forEach((ln, li) => g.fillText(ln, box.x + 90 * U, yy + rowH * 0.42 + (li - (L.lines.length - 1) / 2) * L.lh));
+      g.globalAlpha = 1;
+    });
+  },
+  number(s, lt, sc) {
+    const p = inOut(lt / Math.min(1.8, sc.dur * 0.6));
+    const val = lerp(Number(s.from) || 0, Number(s.value) || 0, p);
+    const txt = (s.prefix || '') + val.toLocaleString('en-US', { minimumFractionDigits: s.decimals || 0, maximumFractionDigits: s.decimals || 0 }) + (s.suffix || '');
+    const final = (s.prefix || '') + (Number(s.value) || 0).toLocaleString('en-US', { minimumFractionDigits: s.decimals || 0, maximumFractionDigits: s.decimals || 0 }) + (s.suffix || '');
+    const L = fit(final, box.w, box.h * 0.4, 300 * U, 800);
+    font(L.size, 800);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = T.accent;
+    g.globalAlpha = ease(lt / 0.3);
+    g.fillText(txt, W / 2, box.y + box.h * 0.42);
+    g.textAlign = 'left';
+    g.globalAlpha = 1;
+    if (s.label) {
+      const Ll = fit(s.label, box.w, box.h * 0.25, 54 * U, 500);
+      font(Ll.size, 500);
+      words(Ll, W / 2, box.y + box.h * 0.42 + L.size * 0.62 + Ll.size, lt, { align: 'center', color: T.fg, delay: 0.5, per: 0.04 });
+    }
+    if (s.kicker) label(s.kicker, W / 2, box.y + box.h * 0.42 - L.size * 0.72, lt, { align: 'center' });
+  },
+  bars(s, lt) {
+    const items = s.items || [];
+    let y = box.y + 20 * U;
+    if (s.title) { const L = fit(s.title, box.w, box.h * 0.2, 64 * U, 800); font(L.size, 800); words(L, box.x, y + L.size * 0.8, lt, { emph: s.emphasis }); y += L.lines.length * L.lh + 36 * U; }
+    const max = Math.max(...items.map((i) => Number(i.value) || 0), 1);
+    const rowH = Math.min(170 * U, (box.y + box.h - y) / Math.max(1, items.length));
+    y += (box.y + box.h - y - rowH * items.length) * 0.35;
+    items.forEach((it, i) => {
+      const p = ease((lt - 0.4 - i * 0.22) / 0.9);
+      const yy = y + i * rowH;
+      const hi = s.highlight !== undefined && (s.highlight === it.label || s.highlight === i);
+      g.globalAlpha = ease((lt - 0.3 - i * 0.22) / 0.4);
+      font(34 * U, 600);
+      g.fillStyle = T.muted;
+      g.textBaseline = 'alphabetic';
+      g.fillText(String(it.label), box.x, yy + 40 * U);
+      const bw = box.w * 0.999 * ((Number(it.value) || 0) / max) * p;
+      rrect(box.x, yy + 56 * U, box.w, rowH * 0.3, 10 * U); g.fillStyle = rgba(T.fg, 0.07); g.fill();
+      rrect(box.x, yy + 56 * U, Math.max(bw, 2), rowH * 0.3, 10 * U); g.fillStyle = hi ? T.accent : rgba(T.accent2, 0.9); g.fill();
+      font(34 * U, 800);
+      g.fillStyle = hi ? T.accent : T.fg;
+      g.textAlign = 'right';
+      g.fillText((s.prefix || '') + Math.round((Number(it.value) || 0) * p).toLocaleString('en-US') + (s.unit || ''), box.x + box.w, yy + 40 * U);
+      g.textAlign = 'left';
+      g.globalAlpha = 1;
+    });
+  },
+  line(s, lt, sc) {
+    const pts = (s.points || []).map(Number);
+    let y = box.y + 20 * U;
+    if (s.title) { const L = fit(s.title, box.w, box.h * 0.2, 64 * U, 800); font(L.size, 800); words(L, box.x, y + L.size * 0.8, lt, { emph: s.emphasis }); y += L.lines.length * L.lh + 30 * U; }
+    const area = { x: box.x, y: y + 20 * U, w: box.w, h: box.y + box.h - y - 110 * U };
+    const lo = Math.min(...pts), hi = Math.max(...pts);
+    const P = pts.map((v, i) => [area.x + (area.w * i) / Math.max(1, pts.length - 1), area.y + area.h - ((v - lo) / (hi - lo || 1)) * area.h]);
+    g.strokeStyle = rgba(T.fg, 0.08); g.lineWidth = 2 * U;
+    for (let i = 0; i <= 4; i++) { g.beginPath(); g.moveTo(area.x, area.y + (area.h * i) / 4); g.lineTo(area.x + area.w, area.y + (area.h * i) / 4); g.stroke(); }
+    const p = inOut((lt - 0.4) / Math.min(2.4, sc.dur * 0.6)) * (P.length - 1);
+    if (p <= 0 || P.length < 2) return;
+    g.beginPath(); g.moveTo(P[0][0], P[0][1]);
+    let tip = P[0];
+    for (let i = 1; i < P.length; i++) {
+      if (i <= p) { g.lineTo(P[i][0], P[i][1]); tip = P[i]; }
+      else if (i - 1 < p) { const f = p - (i - 1); tip = [lerp(P[i - 1][0], P[i][0], f), lerp(P[i - 1][1], P[i][1], f)]; g.lineTo(tip[0], tip[1]); }
+    }
+    g.strokeStyle = T.accent; g.lineWidth = 8 * U; g.lineJoin = 'round'; g.lineCap = 'round'; g.stroke();
+    g.lineTo(tip[0], area.y + area.h); g.lineTo(P[0][0], area.y + area.h); g.closePath();
+    const fill = g.createLinearGradient(0, area.y, 0, area.y + area.h); fill.addColorStop(0, rgba(T.accent, 0.22)); fill.addColorStop(1, rgba(T.accent, 0)); g.fillStyle = fill; g.fill();
+    g.beginPath(); g.arc(tip[0], tip[1], 14 * U, 0, 7); g.fillStyle = T.fg; g.fill();
+    const idx = Math.min(pts.length - 1, Math.round(p));
+    font(44 * U, 800); g.fillStyle = T.fg; g.textAlign = tip[0] > W * 0.6 ? 'right' : 'left';
+    g.fillText((s.prefix || '') + pts[idx].toLocaleString('en-US') + (s.unit || ''), tip[0] + (tip[0] > W * 0.6 ? -26 : 26) * U, tip[1] - 26 * U);
+    g.textAlign = 'left';
+    font(28 * U, 600); g.fillStyle = T.muted;
+    if (s.labels?.[0]) g.fillText(String(s.labels[0]), area.x, area.y + area.h + 50 * U);
+    if (s.labels?.[1]) { g.textAlign = 'right'; g.fillText(String(s.labels[1]), area.x + area.w, area.y + area.h + 50 * U); g.textAlign = 'left'; }
+  },
+  flow(s, lt, sc) {
+    const steps = s.steps || [];
+    let y = box.y + 20 * U;
+    if (s.title) { const L = fit(s.title, box.w, box.h * 0.18, 64 * U, 800); font(L.size, 800); words(L, box.x, y + L.size * 0.8, lt, { emph: s.emphasis }); y += L.lines.length * L.lh + 40 * U; }
+    const n = Math.max(1, steps.length);
+    const gap = 46 * U;
+    const horizontal = wide;
+    const cw = horizontal ? (box.w - gap * (n - 1)) / n : box.w;
+    const ch = horizontal ? Math.min(260 * U, box.y + box.h - y) : Math.min(190 * U, (box.y + box.h - y - gap * (n - 1)) / n);
+    const each = Math.min(1.2, (sc.dur - 1) / n);
+    if (!horizontal) y += (box.y + box.h - y - (ch * n + gap * (n - 1))) * 0.35;
+    else y += (box.y + box.h - y - ch) * 0.35;
+    steps.forEach((st, i) => {
+      const at = s.times?.[i] !== undefined ? s.times[i] - sc.at : 0.4 + i * each;
+      const p = back((lt - at) / 0.5);
+      if (lt < at) return;
+      const x = horizontal ? box.x + i * (cw + gap) : box.x;
+      const yy = horizontal ? y : y + i * (ch + gap);
+      const nextAt = s.times?.[i + 1] !== undefined ? s.times[i + 1] - sc.at : 0.4 + (i + 1) * each;
+      const active = lt < nextAt || i === n - 1;
+      g.globalAlpha = clamp((lt - at) / 0.3);
+      g.save(); g.translate(x + cw / 2, yy + ch / 2); g.scale(0.9 + 0.1 * p, 0.9 + 0.1 * p);
+      rrect(-cw / 2, -ch / 2, cw, ch, 22 * U); g.fillStyle = active ? rgba(T.accent, 0.14) : rgba(T.fg, 0.05); g.fill();
+      g.strokeStyle = active ? T.accent : rgba(T.fg, 0.16); g.lineWidth = 3 * U; g.stroke();
+      const L = fit(String(st), cw - 50 * U, ch - 30 * U, 46 * U, 700, T.font, 1.15);
+      font(L.size, 700); g.fillStyle = active ? T.fg : T.muted; g.textAlign = 'center'; g.textBaseline = 'middle';
+      L.lines.forEach((ln, li) => g.fillText(ln, 0, (li - (L.lines.length - 1) / 2) * L.lh));
+      g.restore(); g.textAlign = 'left';
+      if (i < n - 1 && lt > at + 0.3) {
+        const q = ease((lt - at - 0.3) / 0.4);
+        g.strokeStyle = rgba(T.accent, 0.9); g.lineWidth = 4 * U; g.beginPath();
+        if (horizontal) { g.moveTo(x + cw + 6 * U, yy + ch / 2); g.lineTo(x + cw + 6 * U + (gap - 12 * U) * q, yy + ch / 2); }
+        else { g.moveTo(x + cw / 2, yy + ch + 6 * U); g.lineTo(x + cw / 2, yy + ch + 6 * U + (gap - 12 * U) * q); }
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+    });
+  },
+  compare(s, lt) {
+    const cols = [s.left || {}, s.right || {}];
+    const gap = 30 * U;
+    const cw = wide ? (box.w - gap) / 2 : box.w;
+    const ch = wide ? box.h : (box.h - gap) / 2;
+    cols.forEach((c, i) => {
+      const p = ease((lt - 0.2 - i * 0.5) / 0.6);
+      if (p <= 0) return;
+      const x = wide ? box.x + i * (cw + gap) : box.x;
+      const y = wide ? box.y : box.y + i * (ch + gap);
+      g.globalAlpha = p;
+      rrect(x, y + (1 - p) * 30 * U, cw, ch, 24 * U); g.fillStyle = i ? rgba(T.accent, 0.12) : rgba(T.fg, 0.05); g.fill();
+      g.strokeStyle = i ? T.accent : rgba(T.fg, 0.16); g.lineWidth = 3 * U; g.stroke();
+      const L = fit(c.title || '', cw - 70 * U, ch * 0.3, 56 * U, 800); font(L.size, 800); g.fillStyle = i ? T.accent : T.fg; g.textBaseline = 'alphabetic';
+      L.lines.forEach((ln, li) => g.fillText(ln, x + 36 * U, y + 80 * U + li * L.lh));
+      let yy = y + 80 * U + L.lines.length * L.lh + 16 * U;
+      (c.items || []).forEach((it, k) => {
+        const q = ease((lt - 0.7 - i * 0.5 - k * 0.25) / 0.4);
+        if (q <= 0) return;
+        const Li = fit(String(it), cw - 70 * U, ch * 0.25, 38 * U, 500, T.font, 1.2); font(Li.size, 500); g.globalAlpha = p * q; g.fillStyle = T.fg;
+        Li.lines.forEach((ln, li) => g.fillText(ln, x + 36 * U, yy + li * Li.lh));
+        yy += Li.lines.length * Li.lh + 18 * U;
+      });
+      g.globalAlpha = 1;
+    });
+  },
+  network(s, lt, sc, t) {
+    const layers = s.layers?.length ? s.layers.slice(0, 7) : [4, 6, 6, 3];
+    const cx = W / 2, cy = box.y + box.h * (s.title ? 0.54 : 0.5), scale = Math.min(box.w, box.h) * (wide ? 0.3 : 0.36);
+    const ry = Math.sin(t * 0.35) * 0.45 + 0.25, rx = 0.18;
+    const nodes = layers.map((n, li) => Array.from({ length: n }, (_, i) => [lerp(-1.5, 1.5, layers.length === 1 ? 0.5 : li / (layers.length - 1)), (i - (n - 1) / 2) * (1.9 / Math.max(n, 4)), (i % 2 ? 0.35 : -0.35) * (li % 2 ? 1 : -1)]));
+    const grow = ease(lt / 1.2);
+    const r = rng(7);
+    for (let li = 0; li < nodes.length - 1; li++) {
+      for (const a of nodes[li]) for (const b of nodes[li + 1]) {
+        const A = project(a, ry, rx, cx, cy, scale), B = project(b, ry, rx, cx, cy, scale);
+        const show = clamp(grow * (nodes.length - 1) - li);
+        if (show <= 0) { r(); r(); continue; }
+        g.strokeStyle = rgba(T.accent2, 0.13 * show); g.lineWidth = 2 * U; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(lerp(A[0], B[0], show), lerp(A[1], B[1], show)); g.stroke();
+        // A signal travels down some of the connections.
+        const phase = r(), speed = 0.35 + r() * 0.3;
+        if (phase < 0.45 && show >= 1) {
+          const q = (t * speed + phase * 9 + li * 0.37) % 1;
+          g.fillStyle = rgba(T.accent, 0.95 * Math.sin(q * Math.PI)); g.beginPath(); g.arc(lerp(A[0], B[0], q), lerp(A[1], B[1], q), 6 * U * A[2], 0, 7); g.fill();
+        }
+      }
+    }
+    nodes.forEach((layer, li) => layer.forEach((n, i) => {
+      const P = project(n, ry, rx, cx, cy, scale);
+      const p = back(clamp(grow * nodes.length - li));
+      if (p <= 0) return;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.2 + li * 1.3 + i);
+      g.beginPath(); g.arc(P[0], P[1], (16 + 5 * pulse) * U * P[2] * p, 0, 7); g.fillStyle = li === nodes.length - 1 ? T.accent : T.fg; g.globalAlpha = 0.55 + 0.45 * pulse; g.fill(); g.globalAlpha = 1;
+    }));
+    if (s.title) { const L = fit(s.title, box.w, box.h * 0.2, 64 * U, 800); font(L.size, 800); words(L, W / 2, box.y + L.size, lt, { align: 'center', emph: s.emphasis }); }
+    if (s.caption) { const L = fit(s.caption, box.w, box.h * 0.12, 40 * U, 500); font(L.size, 500); words(L, W / 2, box.y + box.h - L.lines.length * L.lh + L.size * 0.6, lt, { align: 'center', color: T.muted, delay: 0.8, per: 0.03 }); }
+  },
+  particles(s, lt, sc, t) {
+    const r = rng(s.seed || 11), n = 420, cx = W / 2, cy = box.y + box.h / 2, scale = Math.max(W, H) * 0.42;
+    const ry = t * 0.12, rx = Math.sin(t * 0.07) * 0.3;
+    for (let i = 0; i < n; i++) {
+      const a = r() * 6.283, b = Math.acos(2 * r() - 1), rad = 0.4 + r() * 1.3;
+      const P = project([Math.sin(b) * Math.cos(a) * rad, Math.cos(b) * rad * 0.8, Math.sin(b) * Math.sin(a) * rad], ry, rx, cx, cy, scale, 3);
+      g.fillStyle = rgba(i % 9 === 0 ? T.accent : T.fg, clamp(0.15 + 0.5 * P[2] - 0.3) * ease(lt / 1)); g.beginPath(); g.arc(P[0], P[1], (1.5 + 3 * r()) * U * P[2], 0, 7); g.fill();
+    }
+    if (s.text) { const L = fit(s.text, box.w, box.h * 0.6, 96 * U, 800); font(L.size, 800); words(L, W / 2, box.y + (box.h - L.lines.length * L.lh) / 2 + L.size * 0.8, lt, { align: 'center', emph: s.emphasis, delay: 0.2 }); }
+  },
+  globe(s, lt, sc, t) {
+    const cx = W / 2, cy = box.y + box.h * (s.text ? 0.42 : 0.5), scale = Math.min(box.w, box.h) * 0.46, ry = t * 0.3, rx = 0.35, grow = ease(lt / 1);
+    const glow = g.createRadialGradient(cx, cy, scale * 0.2, cx, cy, scale * 1.25 * grow + 1); glow.addColorStop(0, rgba(T.accent2, 0.22)); glow.addColorStop(1, rgba(T.accent2, 0)); g.fillStyle = glow; g.fillRect(cx - scale * 1.3, cy - scale * 1.3, scale * 2.6, scale * 2.6);
+    for (let lat = -80; lat <= 80; lat += 10) for (let lon = 0; lon < 360; lon += 10) {
+      const a = (lat * Math.PI) / 180, b = (lon * Math.PI) / 180;
+      const P = project([Math.cos(a) * Math.cos(b), Math.sin(a), Math.cos(a) * Math.sin(b)], ry, rx, cx, cy, scale * grow, 4);
+      if (P[3] > 0.15) continue;
+      g.fillStyle = rgba((lat + lon) % 70 === 0 ? T.accent : T.accent2, 0.45 + 0.55 * clamp(-P[3])); g.beginPath(); g.arc(P[0], P[1], 5 * U * P[2], 0, 7); g.fill();
+    }
+    if (s.text) { const L = fit(s.text, box.w, box.h * 0.25, 70 * U, 800); font(L.size, 800); words(L, W / 2, box.y + box.h - L.lines.length * L.lh + L.size * 0.5, lt, { align: 'center', emph: s.emphasis, delay: 0.5 }); }
+  },
+  code(s, lt, sc) {
+    const lines = s.lines || [];
+    const pad = 40 * U, x = box.x, y = box.y + (s.title ? 90 * U : 0), w = box.w, h = Math.min(box.h - (s.title ? 90 * U : 0), (lines.length * 62 + 150) * U);
+    if (s.title) label(s.title, x, box.y + 40 * U, lt);
+    g.globalAlpha = ease(lt / 0.4);
+    rrect(x, y, w, h, 22 * U); g.fillStyle = 'rgba(0,0,0,0.55)'; g.fill(); g.strokeStyle = rgba(T.fg, 0.14); g.lineWidth = 2 * U; g.stroke();
+    ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(x + pad + i * 34 * U, y + 44 * U, 10 * U, 0, 7); g.fill(); });
+    const total = lines.join('\n').length, shown = Math.floor(total * clamp((lt - 0.4) / Math.min(sc.dur * 0.65, total * 0.045)));
+    let left = shown;
+    const size = Math.min(38 * U, (w - pad * 2) / Math.max(...lines.map((l) => l.length), 20) / 0.6);
+    g.font = `500 ${size}px ui-monospace,"Cascadia Mono",Consolas,monospace`; g.textBaseline = 'alphabetic';
+    lines.forEach((ln, i) => {
+      if (left <= 0) return;
+      const part = ln.slice(0, left); left -= ln.length + 1;
+      g.fillStyle = ln.trim().startsWith('#') || ln.trim().startsWith('//') ? T.muted : i === lines.length - 1 ? T.accent : T.fg;
+      g.fillText(part, x + pad, y + 120 * U + i * size * 1.55);
+    });
+    g.globalAlpha = 1;
+  },
+  image(s, lt, sc) {
+    const img = images[s.src];
+    if (img) {
+      const z = 1.06 + 0.06 * (lt / sc.dur), k = Math.max(W / img.width, H / img.height) * z;
+      g.drawImage(img, (W - img.width * k) / 2 + (lt / sc.dur - 0.5) * 30 * U, (H - img.height * k) / 2, img.width * k, img.height * k);
+      const sh = g.createLinearGradient(0, H * 0.45, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,0.7)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
+    }
+    if (s.label) { const L = fit(s.label, box.w, box.h * 0.2, 60 * U, 800); font(L.size, 800); words(L, box.x, box.y + box.h - L.lines.length * L.lh + L.size * 0.6, lt, { emph: s.emphasis, delay: 0.3 }); }
+  },
+};
+
+window.__ready = Promise.all([window.__stageReady, ...(D.scenes || []).filter((s) => s.type === 'image' && s.src).map((s) => new Promise((res) => { const im = new Image(); im.onload = () => { images[s.src] = im; res(); }; im.onerror = res; im.src = s.url || s.src; }))]);
+
+window.__seek = (t) => {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  const shot = stage ? stage.render(t, g) : (background(t), null);
+  for (const s of D.scenes || []) {
+    const lt = t - s.at;
+    if (lt < 0 || lt >= s.dur) continue;
+    const real = Boolean(stage && stage.subject(s.type) && TEXT3D[s.type]);
+    const draw0 = real ? TEXT3D[s.type] : DRAW[s.type] || DRAW.statement;
+    // Words over the lit room get a soft shadow so they hold against anything behind them.
+    const draw = stage ? (a, b, c2, d2) => { shadowText(true); try { draw0(a, b, c2, d2, shot); } finally { shadowText(false); } } : draw0;
+    const fadeIn = ease(lt / 0.35), fadeOut = ease((s.dur - lt) / 0.25);
+    const cvs = document.createElement('canvas');
+    // Each scene is drawn with a slow push, then faded in and out as a whole.
+    g.save();
+    // Words and diagrams get a slow push of their own; a real thing's words are pinned to it, so they ride the camera.
+    const z = real ? 1 : 1 + 0.025 * (lt / s.dur) + (1 - fadeIn) * 0.03;
+    g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2 + (real ? 0 : (1 - fadeIn) * 18 * U));
+    const before = g.globalAlpha;
+    g.globalAlpha = 1;
+    // Any scene can be made brighter or dimmer, or given its own colour, without touching the others.
+    const bright = real ? 1 : clamp(Number(s.bright) || 1, 0.4, 2.2), saved = { accent: T.accent, accent2: T.accent2 };
+    if (typeof s.color === 'string' && /^#[0-9a-f]{6}$/i.test(s.color)) T.accent2 = s.color;
+    if (fadeIn < 1 || fadeOut < 1 || bright !== 1) {
+      // Draw to a layer so the whole scene shares one opacity.
+      cvs.width = W; cvs.height = H;
+      const main = g, layer = cvs.getContext('2d');
+      layer.setTransform(g.getTransform());
+      g = layer;
+      try { draw(s, lt, s, t); } finally { g = main; }
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = Math.min(fadeIn, fadeOut, 1);
+      if (bright !== 1) g.filter = `brightness(${bright})`;
+      g.drawImage(cvs, 0, 0); g.filter = 'none';
+    } else draw(s, lt, s, t);
+    T.accent = saved.accent; T.accent2 = saved.accent2;
+    if (s.tag && stage) tag(s.tag, lt);
+    g.globalAlpha = before;
+    g.restore();
+  }
+  if (D.logo && images.__logo) { const im = images.__logo, lw = 120 * U, lh = (lw * im.height) / im.width; g.globalAlpha = 0.9; g.drawImage(im, W - box.x - lw, H * 0.045, lw, lh); g.globalAlpha = 1; }
+};
+if (D.logo) window.__ready = Promise.all([window.__ready, new Promise((res) => { const im = new Image(); im.onload = () => { images.__logo = im; res(); }; im.onerror = res; im.src = D.logo; })]);
+if (location.hash === '#preview') { let t0 = performance.now(); (function loop() { window.__seek(((performance.now() - t0) / 1000) % D.duration); requestAnimationFrame(loop); })(); }
+</script>
+<script type="module" src="stage3d.js" onerror="window.__setStage && window.__setStage(null)"></script>
+</body>
+</html>
