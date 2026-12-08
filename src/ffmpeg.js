@@ -1,12 +1,21 @@
 // ffmpeg and ffprobe: find them, probe media, run with progress.
+import fs from 'node:fs';
 import path from 'node:path';
 import { run, runOk, which } from './util.js';
 
+// Homebrew's plain "ffmpeg" has no libass (captions); "ffmpeg-full" does but is not put on PATH.
+const BREW_FULL = ['/opt/homebrew/opt/ffmpeg-full/bin', '/usr/local/opt/ffmpeg-full/bin'];
+function brewFull(name) {
+  if (process.platform !== 'darwin') return null;
+  for (const dir of BREW_FULL) if (fs.existsSync(path.join(dir, name))) return path.join(dir, name);
+  return null;
+}
+
 export function ffmpegPath() {
-  return process.env.HASAMI_FFMPEG || which('ffmpeg');
+  return process.env.HASAMI_FFMPEG || brewFull('ffmpeg') || which('ffmpeg');
 }
 export function ffprobePath() {
-  return process.env.HASAMI_FFPROBE || which('ffprobe');
+  return process.env.HASAMI_FFPROBE || brewFull('ffprobe') || which('ffprobe');
 }
 
 export function requireFfmpeg() {
@@ -15,7 +24,7 @@ export function requireFfmpeg() {
   if (!ff || !fp) {
     throw new Error(
       'ffmpeg was not found. Install it, then run "hasami doctor":\n' +
-        '  Windows: winget install Gyan.FFmpeg\n  macOS:   brew install ffmpeg\n  Linux:   sudo apt install ffmpeg'
+        '  Windows: winget install Gyan.FFmpeg\n  macOS:   brew install ffmpeg-full\n  Linux:   sudo apt install ffmpeg'
     );
   }
   return { ffmpeg: ff, ffprobe: fp };

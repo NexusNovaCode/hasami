@@ -21,7 +21,7 @@ footage + a reference + a sentence  →  a cut  →  your notes  →  the next c
 - **Your taste, in files you own.** A style is a folder of plain text: `STYLE.md`, `style.json`, `LESSONS.md`. Read it, edit it, share it, put it in git.
 - **It starts above zero.** Hasami ships the craft rules for what makes a cut hold attention (the hook, the story, pace, captions, sound) and checks every version against them. You add taste on top.
 - **Use the AI you already pay for.** Claude Code, Codex CLI, Antigravity, OpenCode, a local model with Ollama, or an API key. Hasami finds what is installed.
-- **Local.** Your footage never leaves your computer. No account, no upload, no telemetry.
+- **Local.** Your footage stays on your computer. The AI you chose gets text and still frames, never your video or audio files (with Ollama, nothing leaves at all). No account, no telemetry.
 - **Free and open source.** MIT.
 
 > Status: early (0.1). The loop works end to end. It is honest about its limits: see [what it does not do yet](#limits).
@@ -54,7 +54,7 @@ hasami           # opens the app in your browser
 <summary>Installing ffmpeg</summary>
 
 - Windows: `winget install Gyan.FFmpeg`
-- macOS: `brew install ffmpeg`
+- macOS: `brew install ffmpeg-full` (the plain `ffmpeg` formula has no subtitle support; Hasami finds `ffmpeg-full` on its own)
 - Linux: `sudo apt install ffmpeg`
 
 Captions need an ffmpeg build with subtitle support (libass). The builds above have it.

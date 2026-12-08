@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
 import { capabilities, registry, setupPrompt } from './capabilities.js';
 import { getConfig, setConfig, setSecret } from './config.js';
 import { ffmpegPath, ffmpegVersion, mediaKind } from './ffmpeg.js';
@@ -116,23 +117,17 @@ function readBody(req, limit = 2 * 1024 * 1024) {
   });
 }
 
-function saveStream(req, file) {
-  return new Promise((resolve, reject) => {
-    const tmp = `${file}.part`;
-    const out = fs.createWriteStream(tmp);
-    req.pipe(out);
-    out.on('finish', () => {
-      fs.renameSync(tmp, file);
-      resolve(file);
-    });
-    const fail = (err) => {
-      fs.rmSync(tmp, { force: true });
-      reject(err);
-    };
-    out.on('error', fail);
-    req.on('error', fail);
-    req.on('aborted', () => fail(new Error('Upload interrupted.')));
-  });
+async function saveStream(req, file) {
+  // Written to a .part file and renamed when complete, so a broken upload never looks like media.
+  const tmp = `${file}.part`;
+  try {
+    await pipeline(req, fs.createWriteStream(tmp));
+    fs.renameSync(tmp, file);
+    return file;
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw req.aborted || err.code === 'ERR_STREAM_PREMATURE_CLOSE' ? new Error('Upload interrupted.') : err;
+  }
 }
 
 function serveFile(req, res, file) {
@@ -433,8 +428,13 @@ async function route(req, res, url) {
     if (sub === 'reveal' && method === 'POST') {
       // Open the project folder in the file manager.
       const cmd = IS_WIN ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open';
-      spawn(cmd, [dir], { detached: true, stdio: 'ignore' }).unref();
-      return send(res, 200, { ok: true });
+      const ok = await new Promise((resolve) => {
+        const child = spawn(cmd, [dir], { detached: true, stdio: 'ignore' });
+        child.once('error', () => resolve(false));
+        child.once('spawn', () => resolve(true));
+        child.unref();
+      });
+      return ok ? send(res, 200, { ok: true }) : send(res, 500, { error: `Could not open the folder. It is here: ${dir}` });
     }
   }
   return send(res, 404, { error: 'Not found' });
@@ -445,10 +445,12 @@ export async function startServer({ port, open = true } = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const host = String(req.headers.host || '');
-      // Only this computer may talk to the app, and only pages the app itself served may change anything.
+      // Only this computer may talk to the app (the Host check also stops DNS rebinding),
+      // and only pages the app itself served may change anything: a browser sends their exact origin,
+      // and the x-hasami header below makes any other page's request fail its preflight.
       if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return send(res, 403, { error: 'Forbidden' });
       const origin = req.headers.origin;
-      if (origin && !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) return send(res, 403, { error: 'Forbidden' });
+      if (origin && origin !== `http://${host}`) return send(res, 403, { error: 'Forbidden' });
       if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-hasami'] !== '1') return send(res, 403, { error: 'Forbidden' });
       await route(req, res, new URL(req.url, `http://${host}`));
     } catch (err) {
@@ -473,7 +475,9 @@ export async function startServer({ port, open = true } = {}) {
   if (open && !process.env.HASAMI_NO_OPEN) {
     const cmd = IS_WIN ? ['cmd', ['/c', 'start', '', address]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]];
     try {
-      spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true })
+        .on('error', () => {}) // no browser opener here: the address is printed above
+        .unref();
     } catch {
       /* the address is printed above */
     }

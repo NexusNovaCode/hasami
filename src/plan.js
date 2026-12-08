@@ -61,6 +61,8 @@ function normZoom(z) {
  * Findings with level "error" mean the plan cannot be rendered.
  */
 export function validateEdit(input, sources, style = DEFAULT_STYLE) {
+  // No prototype, so a model naming a source "constructor" or "toString" finds nothing.
+  sources = Object.assign(Object.create(null), sources);
   const findings = [];
   const add = (level, code, message) => findings.push({ level, code, message });
   const edit = {

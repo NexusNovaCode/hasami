@@ -3,12 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { planFirstCut, planRevision, planStyle } from './agent.js';
 import { check } from './check.js';
-import { ffmpeg as ffmpegRun, mediaKind } from './ffmpeg.js';
-import { contactSheet } from './reference.js';
+import { ffmpeg as ffmpegRun } from './ffmpeg.js';
 import { autoCut, snapToWords, validateEdit } from './plan.js';
 import { addLesson, loadMedia, loadNotes, loadStyle, loadTranscripts, loadVersion, newVersion, saveStyleValues, saveTranscript, touch, updateNotes } from './project.js';
 import { activeProvider } from './providers.js';
-import { listReferences } from './reference.js';
+import { contactSheet, listReferences } from './reference.js';
 import { render } from './render.js';
 import { transcribe, transcriberStatus } from './transcribe.js';
 import { getConfig, setConfig } from './config.js';
@@ -41,7 +40,6 @@ export async function eyes(projectDir, ctx, version, notes = []) {
           await ffmpegRun(['-ss', String(Math.max(0, t)), '-i', render, '-frames:v', '1', '-vf', `scale=540:-2${box}`, '-q:v', '3', file]);
           out.push({ file, name: `note-${n.id}.jpg`, what: `the frame note [${n.id}] is about${n.region ? ', with the area they marked boxed in red' : ''}` });
         }
-        out.push({ file: render, name: 'current-cut.mp4', what: 'the current cut as video, if you are able to watch video' });
       }
     }
   } catch {
@@ -295,4 +293,3 @@ export async function learnStyle(projectDir, emit = noop, opts = {}) {
   return data;
 }
 
-export { mediaKind };

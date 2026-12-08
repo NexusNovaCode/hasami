@@ -153,7 +153,9 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
     p = { ...(await planScenes({ ...ctx, media, words: narration.words, duration: narration.duration, format, notes: said }, { provider, signal: opts.signal })).data, say: p.say };
   }
   const out = await drawAndFinish(projectDir, { scenes: p.scenes, emphasis: p.emphasis, narration, script, title: version.edit.title, spine: version.spine }, { by: provider.id, kind: 'revision', from: version.id, say: p.say || '', notes: notes.map((n) => n.id), lessons }, emit, opts);
-  updateNotes(projectDir, (n) => (n.status === 'open' ? { ...n, status: 'applied', applied_in: out.version } : n));
+  // Only the notes this revision read: one left while it ran stays open for the next.
+  const read = new Set(notes.map((n) => n.id));
+  updateNotes(projectDir, (n) => (n.status === 'open' && read.has(n.id) ? { ...n, status: 'applied', applied_in: out.version } : n));
   appendChat(projectDir, { role: 'editor', text: p.say || `${out.version} is ready.`, asks: p.asks || [], version: out.version, lessons });
   emit({ step: 'done', state: 'done', version: out.version, say: p.say || '', asks: p.asks || [], changed: true });
   return { ...out, changed: true, say: p.say, lessons, asks: p.asks || [] };
@@ -167,9 +169,9 @@ export async function redrawScenesForFinal(projectDir, version, emit = noop, opt
   if (info && info.width >= style.format.width) return;
   const media = await loadMedia(projectDir);
   emit({ step: 'scenes', state: 'working', text: 'Drawing the scenes at full size', progress: 0 });
-  await renderScenes(version.scenes, { projectDir, media, style, format: style.format, duration: version.edit.duration, out: file + '.full.mp4', draft: false }, { signal: opts.signal, onProgress: (p) => emit({ step: 'scenes', state: 'working', progress: p }) });
-  fs.renameSync(file + '.full.mp4', file);
-  writeJson(path.join(projectDir, 'media.json'), {}); // probe the new file again
-  readJson(path.join(projectDir, 'media.json'), {});
+  // A hidden name, so the half-drawn file is never listed as media.
+  const tmp = path.join(path.dirname(file), `.${version.scenes_file}.full.mp4`);
+  await renderScenes(version.scenes, { projectDir, media, style, format: style.format, duration: version.edit.duration, out: tmp, draft: false }, { signal: opts.signal, onProgress: (p) => emit({ step: 'scenes', state: 'working', progress: p }) });
+  fs.renameSync(tmp, file); // the media cache is keyed on size and time, so the new file is probed again
   emit({ step: 'scenes', state: 'done', text: 'Scenes drawn at full size' });
 }

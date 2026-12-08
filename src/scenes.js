@@ -77,8 +77,8 @@ export function cleanFlows(flows, duration) {
     }));
 }
 
-/** Clean a list of scenes: known types, in order, covering the whole duration with no gap and no overlap. */
 /**
+ * Clean a list of scenes: known types, in order, covering the whole duration with no gap and no overlap.
  * opts: the style's values (style.json). What a style may change here, all optional: scenes.camera (src/direct.js),
  * scenes.tags (false: no "Simplified model" / "Magnified" tags), scenes.max_words (words a scene may write, 28),
  * scenes.max_seconds (longest scene before a warning, 9), scenes.check { statement_share, things_share }.

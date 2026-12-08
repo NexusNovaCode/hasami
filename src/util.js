@@ -27,10 +27,11 @@ export function readJson(file, fallback = undefined) {
   }
 }
 
-export function writeJson(file, data) {
+/** Atomic: written beside the target and renamed. `mode` applies from the first byte (for secrets). */
+export function writeJson(file, data, mode) {
   ensureDir(path.dirname(file));
   const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n');
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', mode ? { mode } : undefined);
   fs.renameSync(tmp, file);
 }
 
@@ -152,6 +153,8 @@ export function run(file, args = [], opts = {}) {
     let timer = null;
     let killed = false;
     const kill = () => {
+      // Never signal a PID after its process is gone: Windows reuses PIDs.
+      if (child.exitCode !== null || child.signalCode !== null) return;
       killed = true;
       if (IS_WIN && child.pid) {
         // A plain kill leaves grandchildren (ffmpeg under a .cmd shim) running on Windows.
@@ -161,7 +164,9 @@ export function run(file, args = [], opts = {}) {
       }
     };
     if (opts.timeout) timer = setTimeout(kill, opts.timeout);
-    if (opts.signal) opts.signal.addEventListener('abort', kill, { once: true });
+    const forget = () => opts.signal?.removeEventListener('abort', kill);
+    if (opts.signal?.aborted) queueMicrotask(kill);
+    else opts.signal?.addEventListener('abort', kill, { once: true });
     child.stdout.on('data', (d) => {
       const s = d.toString();
       out += s;
@@ -175,10 +180,12 @@ export function run(file, args = [], opts = {}) {
     });
     child.on('error', (e) => {
       clearTimeout(timer);
+      forget();
       reject(new Error(`Could not start ${path.basename(file)}: ${e.message}`));
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      forget();
       resolve({ code: killed ? -1 : code, out, err, killed });
     });
     if (opts.input !== undefined) {

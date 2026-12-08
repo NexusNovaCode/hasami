@@ -35,13 +35,15 @@ export async function findLocalTranscriber() {
 export async function transcriberStatus() {
   const local = await findLocalTranscriber();
   if (local) return { ready: true, kind: 'local', label: `${local.engine} (on this computer)` };
-  if (getSecret('GROQ_API_KEY')) return { ready: true, kind: 'groq', label: 'Groq Whisper API' };
-  if (getSecret('OPENAI_API_KEY')) return { ready: true, kind: 'openai', label: 'OpenAI Whisper API' };
+  // Cloud transcription uploads audio, so it is never chosen just because a key exists (that key may be for chat).
+  const cloud = String(process.env.HASAMI_TRANSCRIBER || '').toLowerCase();
+  if (cloud === 'groq' && getSecret('GROQ_API_KEY')) return { ready: true, kind: 'groq', label: 'Groq Whisper API' };
+  if (cloud === 'openai' && getSecret('OPENAI_API_KEY')) return { ready: true, kind: 'openai', label: 'OpenAI Whisper API' };
   return {
     ready: false,
     kind: 'none',
     label: 'none',
-    hint: 'Install a free local one with: pip install faster-whisper   (or set GROQ_API_KEY or OPENAI_API_KEY)',
+    hint: 'Install a free local one with: pip install faster-whisper   (or, to upload audio to a cloud service, set HASAMI_TRANSCRIBER=groq or openai with its key)',
   };
 }
 

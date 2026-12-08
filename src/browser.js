@@ -45,6 +45,11 @@ function connect(url) {
         close: () => ws.close(),
       })
     );
+    // A browser that dies mid-request must not leave a caller waiting forever.
+    ws.addEventListener('close', () => {
+      for (const w of waiting.values()) w.rej(new Error('The browser closed.'));
+      waiting.clear();
+    });
     ws.addEventListener('error', () => reject(new Error('Could not talk to the browser.')));
     ws.addEventListener('message', (m) => {
       const msg = JSON.parse(m.data);
@@ -73,6 +78,7 @@ export async function recordPage(pageFile, opts) {
   const { width, height, fps, duration, out } = opts;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-browser-'));
   const child = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--disable-extensions', '--force-device-scale-factor=1', '--allow-file-access-from-files', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  child.on('error', () => {}); // reported below as "The browser did not start."
   let enc = null;
   let cdp = null;
   const stop = () => {
@@ -85,6 +91,7 @@ export async function recordPage(pageFile, opts) {
     enc?.kill();
   };
   opts.signal?.addEventListener('abort', stop, { once: true });
+  let done = null;
   try {
     // The browser writes the port it chose into its profile folder.
     const portFile = path.join(profile, 'DevToolsActivePort');
@@ -110,7 +117,8 @@ export async function recordPage(pageFile, opts) {
     enc = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
     let encErr = '';
     enc.stderr.on('data', (d) => (encErr += d));
-    const done = new Promise((res, rej) => enc.on('close', (code) => (code === 0 ? res() : rej(new Error('ffmpeg could not encode the scenes: ' + encErr.trim().split('\n').slice(-3).join(' '))))));
+    done = new Promise((res, rej) => enc.on('error', (e) => rej(new Error('Could not start ffmpeg: ' + e.message))) && enc.on('close', (code) => (code === 0 ? res() : rej(new Error('ffmpeg could not encode the scenes: ' + encErr.trim().split('\n').slice(-3).join(' '))))));
+    done.catch(() => {}); // handled by the await below; a stop before it must not crash the process
     enc.stdin.on('error', () => {});
     const frames = Math.max(1, Math.round(duration * fps));
     for (let i = 0; i < frames; i++) {
@@ -126,7 +134,9 @@ export async function recordPage(pageFile, opts) {
     opts.onProgress?.(1);
     return out;
   } finally {
+    opts.signal?.removeEventListener('abort', stop);
     stop();
+    // Chrome keeps files in its profile open for a moment after it exits on Windows.
     setTimeout(() => fs.rm(profile, { recursive: true, force: true }, () => {}), 800);
   }
 }

@@ -211,10 +211,14 @@ async function http(url, headers, body, signal) {
   return JSON.parse(text);
 }
 
+/** The agent programs that can open a still picture placed in their working folder. */
+const SEES_FILES = new Set(['claude', 'codex', 'opencode', 'antigravity']);
+
 /**
  * Ask the provider. Returns the reply text.
- * opts: system (instructions), signal, timeout, model
+ * opts: system (instructions), signal, timeout, model, effort, images
  */
+
 export async function ask(providerId, prompt, opts = {}) {
   const cfg = getConfig();
   // Model names become command-line arguments, so only plain names pass: letters, digits and . _ : / @ -
@@ -225,8 +229,9 @@ export async function ask(providerId, prompt, opts = {}) {
   const full = system ? `${system}\n\n---\n\n${prompt}` : prompt;
   const work = tmpFile('prompt.md', full);
   // Pictures the model may look at are copied beside the prompt, so it never needs access to the project.
+  // Only for the programs that can open them; an API call or Ollama gets the text alone.
   const images = [];
-  for (const img of opts.images || []) {
+  for (const img of SEES_FILES.has(providerId) ? opts.images || [] : []) {
     if (!fs.existsSync(img.file)) continue;
     const name = img.name || path.basename(img.file);
     fs.copyFileSync(img.file, path.join(work.dir, name));

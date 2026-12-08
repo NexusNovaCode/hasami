@@ -28,7 +28,7 @@ export function setSecret(name, value) {
   if (value) all[name] = value;
   else delete all[name];
   ensureDir(home());
-  writeJson(secretsFile(), all);
+  writeJson(secretsFile(), all, 0o600);
   try {
     fs.chmodSync(secretsFile(), 0o600);
   } catch {

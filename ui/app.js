@@ -600,7 +600,7 @@ function renderHome() {
   const a = state.app;
   const draft = (state.draft ||= { files: [], refs: [], style: null, text: '', link: '', likes: '' });
   const banners = [];
-  if (!a.ffmpeg) banners.push(h('div', { class: 'banner bad' }, h('span', {}, h('b', {}, 'ffmpeg is missing. '), 'It does the cutting and rendering. Windows: ', h('code', {}, 'winget install Gyan.FFmpeg'), ' · macOS: ', h('code', {}, 'brew install ffmpeg')), h('button', { class: 'btn', onclick: () => refreshApp().then(renderHome) }, 'Look again')));
+  if (!a.ffmpeg) banners.push(h('div', { class: 'banner bad' }, h('span', {}, h('b', {}, 'ffmpeg is missing. '), 'It does the cutting and rendering. Windows: ', h('code', {}, 'winget install Gyan.FFmpeg'), ' · macOS: ', h('code', {}, 'brew install ffmpeg-full')), h('button', { class: 'btn', onclick: () => refreshApp().then(renderHome) }, 'Look again')));
   if (!a.active) banners.push(h('div', { class: 'banner' }, h('span', {}, h('b', {}, 'No AI connected yet. '), 'You can still get a clean baseline cut. Connect one to cut for story, make videos from words and act on your notes.'), h('button', { class: 'btn', onclick: connectDialog }, 'Connect')));
   if (a.voice && a.voice.quality !== 'natural') banners.push(h('div', { class: 'banner' }, h('span', {}, h('b', {}, 'Give your videos a natural voice. '), `Right now a video made from words is read by the ${a.voice.label}. A free one installs in a couple of minutes and runs on this computer, or add a key for a voice service.`), h('button', { class: 'btn', onclick: voiceDialog }, 'Voice')));
 

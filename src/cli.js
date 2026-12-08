@@ -20,13 +20,15 @@ import { ROOT, copyDir, ensureDir, exists, fmtTime, home, readJson, readText } f
 
 const VERSION = readJson(path.join(ROOT, 'package.json')).version;
 
-function parse(argv) {
+export function parse(argv) {
   const flags = {};
   const rest = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
-      const [k, inline] = a.slice(2).split('=');
+      const eq = a.indexOf('=');
+      const k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+      const inline = eq < 0 ? undefined : a.slice(eq + 1);
       if (inline !== undefined) flags[k] = inline;
       else if (k.startsWith('no-')) flags[k.slice(3)] = false;
       else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !BOOL.has(k)) flags[k] = argv[++i];
@@ -91,7 +93,7 @@ async function cmdDoctor(flags) {
   report.active = active?.id || null;
   if (flags.json) return console.log(JSON.stringify(report, null, 2));
   console.log(c.bold(`Hasami ${VERSION}`) + c.dim(`   projects and styles: ${report.home}`));
-  console.log(`\n${report.ffmpeg ? c.green('✓') : c.red('✗')} ffmpeg ${report.ffmpeg ? report.ffmpeg.raw + (report.ffmpeg.ass ? '' : c.yellow('  (no subtitle support: captions will not burn in)')) : 'not found. Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg · Linux: sudo apt install ffmpeg'}`);
+  console.log(`\n${report.ffmpeg ? c.green('✓') : c.red('✗')} ffmpeg ${report.ffmpeg ? report.ffmpeg.raw + (report.ffmpeg.ass ? '' : c.yellow('  (no subtitle support: captions will not burn in)')) : 'not found. Windows: winget install Gyan.FFmpeg · macOS: brew install ffmpeg-full · Linux: sudo apt install ffmpeg'}`);
   console.log(`${report.transcriber.ready ? c.green('✓') : c.yellow('–')} transcriber: ${report.transcriber.label}${report.transcriber.hint ? c.dim('  ' + report.transcriber.hint) : ''}`);
   const voice = voiceStatus();
   console.log(`${voice.quality === 'natural' ? c.green('✓') : c.yellow('–')} voice for videos made from words: ${voice.label}${voice.quality === 'natural' ? '' : c.dim('  basic. For a natural one, free: hasami voice setup')}`);

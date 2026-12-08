@@ -33,13 +33,13 @@ If one misbehaves, `HASAMI_DEBUG=1` prints the error, and a bug report with that
 
 ## Models that can see
 
-With every request Hasami offers pictures: a sheet of frames from each video, a sheet of the current cut, and the frame each note is about, with the marked area boxed in red. Claude Code gets them through its file reader (the only tool it is given, and only for those pictures) and Codex CLI as attached images. The instructions tell the model that the craft rules are a floor: when it can look, it should trust what it sees over a general rule and say so. Other providers currently get the text only.
+With every request Hasami offers pictures: a sheet of frames from each video, a sheet of the current cut, and the frame each note is about, with the marked area boxed in red. Claude Code gets them through its file reader (the only tool it is given, and only for those pictures), Codex CLI and OpenCode as attached images, and Antigravity as files in its working folder. The instructions tell the model that the craft rules are a floor: when it can look, it should trust what it sees over a general rule and say so. API keys, Ollama and your own command currently get the text only.
 
 ## How the AI is used
 
 The model never touches your files. Hasami sends it text (your request, the transcript, the style, your notes, the current plan) and gets back one JSON plan. The command-line tools are started in an empty temporary folder with their tools off or read-only. Rendering, checking and file handling are plain code on your machine.
 
-What leaves your computer: that text, to the provider you chose. Your video and audio never do, unless you choose a cloud transcriber (below). With Ollama nothing leaves at all.
+What leaves your computer: that text and those still frames, to the provider you chose. Your video and audio files never do, unless you turn on a cloud transcriber (below). With Ollama nothing leaves at all.
 
 ## Choosing a model
 
@@ -62,9 +62,11 @@ Keys are read from the environment first. `hasami connect anthropic` (or the app
 | --- | --- | --- |
 | faster-whisper, local | `pip install faster-whisper` | Free and private. The first run downloads a speech model (about 500 MB for the default `small`). Set `HASAMI_WHISPER_MODEL=base` for a faster, rougher one, or `medium` / `large-v3` for accuracy. |
 | openai-whisper, local | `pip install openai-whisper` | Used if faster-whisper is not installed. Not tested by the authors. |
-| Groq | `GROQ_API_KEY` | Cloud. Your audio is uploaded to Groq. Not tested by the authors. |
-| OpenAI | `OPENAI_API_KEY` | Cloud. Your audio is uploaded to OpenAI. Not tested by the authors. |
+| Groq | `GROQ_API_KEY` and `HASAMI_TRANSCRIBER=groq` | Cloud. Your audio is uploaded to Groq. Not tested by the authors. |
+| OpenAI | `OPENAI_API_KEY` and `HASAMI_TRANSCRIBER=openai` | Cloud. Your audio is uploaded to OpenAI. Not tested by the authors. |
 | None | – | The cut is made by time only: no captions, no word-aware cuts. |
+
+A cloud transcriber is used only when you name it in `HASAMI_TRANSCRIBER`, because it uploads your audio; a key alone never turns it on.
 
 Set `HASAMI_LANGUAGE=es` (or any language code) to skip language detection. Set `HASAMI_PYTHON` to point at a specific Python.
 
