@@ -55,6 +55,15 @@ export async function eyes(projectDir, ctx, version, notes = []) {
         what: `16 frames of the reference "${r.name}" (${r.use === 'match' ? 'they want to match it' : 'inspiration'}). Take it apart: how captions look and where they sit, big words behind the speaker, cards or screens beside them, background blur, framing changes, colour. Rebuild what you can.`,
       });
     }
+    // With no reference of their own, the style's house look: frames of a finished video made in it, so a first
+    // result has a bar to reach. Their references always replace it.
+    const look = path.join(projectDir, 'style', 'look.jpg');
+    if (!(ctx.references || []).length && fs.existsSync(look))
+      out.push({
+        file: look,
+        name: 'house-look.jpg',
+        what: 'Frames of a finished video made in this style: the finish to aim for (framing, how the speaker and graphics share the screen, captions, colour, pace of change). Match how it is made; never copy its words or pictures.',
+      });
     for (const [name] of Object.entries(ctx.media)
       .filter(([, m]) => m.kind === 'image')
       .slice(0, 4))

@@ -344,7 +344,7 @@ async function build() {
           new THREE.MeshStandardMaterial({
             flatShading: FLAT,
             color: mixc('#2b2a29', T.bg2, 0.25),
-            roughness: 0.22,
+            roughness: REAL ? 0.5 : 0.22,
             metalness: 0.12,
           })
         )
@@ -379,7 +379,7 @@ async function build() {
           map: tileTex(),
           roughness: 0.4,
           metalness: 0.05,
-          color: mixc('#ffffff', T.bg2, 0.35),
+          color: mixc('#ffffff', T.bg2, REAL ? 0.86 : 0.35),
         })
       );
       back.position.set(0, 3.2, -2.4);
@@ -400,7 +400,7 @@ async function build() {
       strip.position.set(0, 3.18, -1.5);
       g.add(strip);
       for (const x of [-4.5, 0.5, 5.5]) {
-        const L = new THREE.SpotLight('#ffd9a8', 9, 9, 0.95, 0.75, 1.6);
+        const L = new THREE.SpotLight('#ffd9a8', REAL ? 4 : 9, 9, 0.95, 0.75, 1.6);
         L.position.set(x, 3.1, -1.6);
         L.target.position.set(x, 0, -0.6);
         g.add(L, L.target);

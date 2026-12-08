@@ -20,9 +20,9 @@
     "enabled": true,
     "max_words": 3,
     "size": 0.04,
-    "y": 0.165,
+    "y": 0.115,
     "color": "#FFFFFF",
-    "accent": "#FFD23F",
+    "accent": "#ff6a2b",
     "outline": "#000000",
     "pop": true,
     "box": "#0e1015",
@@ -34,10 +34,10 @@
       "bg2": "#2a282f",
       "fg": "#f4f1ea",
       "muted": "#a9a6a0",
-      "accent": "#ffd23f",
-      "accent2": "#7cc4ff",
-      "hot": "#ff7a3d",
-      "cold": "#5ab8ff"
+      "accent": "#ff6a2b",
+      "accent2": "#38c6ff",
+      "hot": "#ff6a2b",
+      "cold": "#38c6ff"
     }
   },
   "music": {

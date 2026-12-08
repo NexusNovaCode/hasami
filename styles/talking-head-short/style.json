@@ -3,11 +3,43 @@
   "title": "Talking-head short",
   "summary": "A person talking to camera, cut into a story: retakes, fillers and dead air out, punch-ins on each point, captions, and animated graphics (numbers, labelled objects, steps) over the speaker when there is nothing to show. For talking heads, podcast clips, tips and stories.",
   "feeling": "oh, that's how it works",
-  "format": { "width": 1080, "height": 1920, "fps": 30 },
-  "cut": { "tightness": "medium", "max_pause": 0.45, "pad": 0.07 },
-  "pace": { "max_still": 4.0, "target_seconds": [20, 90] },
-  "zoom": { "punch": 1.15 },
-  "captions": { "enabled": true, "max_words": 4, "size": 0.05, "y": 0.7, "color": "#FFFFFF", "accent": "#FFD84D", "outline": "#000000", "uppercase": false, "pop": true },
-  "music": { "gain_db": -20, "duck": true },
-  "audio": { "target_lufs": -14, "true_peak": -1.5 }
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "cut": {
+    "tightness": "medium",
+    "max_pause": 0.45,
+    "pad": 0.07
+  },
+  "pace": {
+    "max_still": 4.0,
+    "target_seconds": [
+      20,
+      90
+    ]
+  },
+  "zoom": {
+    "punch": 1.15
+  },
+  "captions": {
+    "enabled": true,
+    "max_words": 4,
+    "size": 0.05,
+    "y": 0.7,
+    "color": "#FFFFFF",
+    "accent": "#FFD84D",
+    "outline": "#000000",
+    "uppercase": false,
+    "pop": true
+  },
+  "music": {
+    "gain_db": -16,
+    "duck": true
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak": -1.5
+  }
 }

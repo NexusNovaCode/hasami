@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { findBrowser } from './browser.js';
 import { capabilities, registry, setupPrompt } from './capabilities.js';
 import { getConfig, setConfig, setSecret } from './config.js';
 import { ffmpegPath, ffmpegVersion, mediaKind } from './ffmpeg.js';
@@ -614,7 +615,7 @@ async function route(req, res, url) {
   return send(res, 404, { error: 'Not found' });
 }
 
-export async function startServer({ port, open = true } = {}) {
+export async function startServer({ port, open = true, window: ownWindow = false } = {}) {
   let bound = port || Number(process.env.HASAMI_PORT) || 4747;
   const server = http.createServer(async (req, res) => {
     try {
@@ -653,6 +654,22 @@ export async function startServer({ port, open = true } = {}) {
   });
   const address = `http://localhost:${bound}`;
   console.log(`Hasami is running at ${address}\nYour projects and styles: ${home()}\nPress Ctrl+C to stop.`);
+  // `hasami app`: its own window (Chrome or Edge in app mode: no tabs, no address bar), so it feels like an app.
+  const appBrowser = open && ownWindow && !process.env.HASAMI_NO_OPEN ? findBrowser() : null;
+  if (appBrowser) {
+    try {
+      const profile = path.join(home(), '.app-window');
+      spawn(appBrowser, [`--app=${address}`, `--user-data-dir=${profile}`, '--window-size=1440,900'], {
+        detached: true,
+        stdio: 'ignore',
+      })
+        .on('error', () => {})
+        .unref();
+      return { server, address, port: bound };
+    } catch {
+      /* fall back to the default browser below */
+    }
+  }
   if (open && !process.env.HASAMI_NO_OPEN) {
     const cmd = IS_WIN
       ? ['cmd', ['/c', 'start', '', address]]

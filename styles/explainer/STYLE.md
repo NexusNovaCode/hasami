@@ -40,3 +40,16 @@ What the style aims for beyond the numbers:
 - **One world.** Every scene is shot in the same lit place with the same two colours, so the video feels like one film and not a slide deck.
 - **Real things over words.** A chip, a phone, a stack, a receipt, a photo in a window: the thing being talked about is on screen as an object, and text is a label on it.
 - **Motion with weight.** Things arrive with a small overshoot and settle, one after another, and the camera makes one move per scene.
+
+## House look: Brain Sized
+
+Out of the box this style aims at the finish of Brain Sized, a channel made with Studio-Core (`look.jpg` shows frames of a finished episode). It is a starting bar, not a rule: your references and notes replace it.
+
+- **World:** one dark, real place at real size (a kitchen at night, a workbench), warm charcoal, never pure black. Things sit on surfaces and cast shadows. Nothing looks miniature, nothing looks like cheap 3D.
+- **Colour:** one warm orange for heat and light, one cyan for charge and cold. Everything else is neutral.
+- **Camera:** always moving, never still for more than about 2.5 s; one move per shot, never the same move three times running; eye height, not a drone. The subject is always sharp; only what is behind it softens.
+- **Story:** the hook is the twist the usual explainer leaves out, said in the first 5 seconds. Then the path, one step per shot, chained with "but" and "so", a second surprise, and a payoff the viewer can feel (a number on something they own). No call to action.
+- **Captions:** one beat at a time in the top fifth of the frame, one key word in orange, on a dark card. The bottom quarter stays clear for the app's buttons.
+- **Sound:** a quiet bed, soft pops on what lands, a swish on some cuts, one swell under the reveal.
+- **Space and big places:** for a planet, a mountain or a city, the bar is Way Out There (`look-space.jpg`): a flight that never stops travelling, a warp on the first frame, real relief skimmed low, measured labels (a height, a width, a distance), one colour family. Hasami's scene kit has no planet maps yet, so a space topic gets this camera and these labels, not the textures.
+- **Rejected on the real channel:** a blurred subject, disclaimer tags, repeated camera moves, labels that repeat the narration.

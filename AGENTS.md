@@ -8,6 +8,8 @@ This file is for an agent working **with** Hasami to edit a user's video, and fo
 
 `capabilities/registry.json` (shown by `hasami tools`) is what we know works, with licences. It is context: pick whatever tool you judge best, newer ones included.
 
+Which way to set it up is the user's choice; ask if it is not clear. Most people chat with their agent: install the skill (`hasami install-skill`) and drive the commands. If they want the screens, `hasami app` opens them in a window and `hasami app --install` adds a shortcut (Windows and Linux; on a Mac, keep it in the Dock). If they want it as a Claude desktop app like an installed artifact, you can build that around `hasami ui` with Claude Desktop's "Install as app"; this is untested.
+
 ## Editing a video with Hasami
 
 Read [`skills/hasami/SKILL.md`](skills/hasami/SKILL.md). It is the whole procedure: create a project, read the transcript and the style, write `plan.json`, `hasami apply`, read the check, look at the contact sheet, report. The craft rules are in [`knowledge/`](knowledge/).

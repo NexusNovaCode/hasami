@@ -1,0 +1,46 @@
+{
+  "name": "documentary",
+  "title": "Cinematic documentary",
+  "summary": "A narrated true story told with the real record: archive film, old photos and documents, filmed with a slow moving camera, a score and no sound effects. Bring the pictures and a voice-over (or let the editor write and voice the script). Vertical by default; ask for wide and long.",
+  "feeling": "wait, that really happened",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "cut": {
+    "tightness": "loose",
+    "max_pause": 0.8,
+    "pad": 0.12
+  },
+  "pace": {
+    "max_still": 5,
+    "target_seconds": [
+      40,
+      60
+    ],
+    "words_per_minute": 150
+  },
+  "zoom": {
+    "punch": 1.15
+  },
+  "captions": {
+    "enabled": true,
+    "max_words": 3,
+    "size": 0.036,
+    "y": 0.8,
+    "color": "#F2EEE6",
+    "accent": "#FFD36B",
+    "outline": "#000000",
+    "uppercase": true,
+    "pop": false
+  },
+  "music": {
+    "gain_db": -16,
+    "duck": true
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak": -1.5
+  }
+}

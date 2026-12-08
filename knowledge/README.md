@@ -26,6 +26,7 @@ If a method here fights what you want, say so in a note: the editor follows you 
 | [MOTION.md](MOTION.md) | Camera moves, shot sizes, animation, light and look for designed scenes | designed scenes, 3D, motion graphics |
 | [CAPTIONS.md](CAPTIONS.md) | Grouping, timing, emphasis and placement of captions | every video with captions |
 | [scenes.md](scenes.md) | The scene kit's fields | a video from words |
+| [MATCHING.md](MATCHING.md) | Taking a reference apart and rebuilding how it is made, by what the model can see | any video with a reference |
 
 ## How a method is written here
 

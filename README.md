@@ -100,7 +100,9 @@ Three themes, switched from the palette icon in the top bar: Fuji (wisteria viol
 ### The app
 
 ```bash
-hasami
+hasami              # in a browser tab
+hasami app          # in its own window, like any app
+hasami app --install   # adds Hasami to the Start menu and desktop (Windows) or the applications menu (Linux)
 ```
 
 The video in the centre with the timeline underneath (what was kept of your footage, the cut, pictures, words, your notes). On the right, your notes and the chat with the editor, plus the finish check, your style and your files.
@@ -153,7 +155,7 @@ The model only ever sees text and returns a plan. It never touches your files; e
 
 ## Your style
 
-Seven starter styles ship in [`styles/`](styles/). The editor picks one from what you ask for when you do not give a reference:
+Eight starter styles ship in [`styles/`](styles/). The editor picks one from what you ask for when you do not give a reference:
 
 | Style | For |
 | --- | --- |
@@ -161,9 +163,12 @@ Seven starter styles ship in [`styles/`](styles/). The editor picks one from wha
 | `punchy-short` | Fast news, tips and hype from footage |
 | `wide-talk` | 16:9 talks, courses and webinar clips |
 | `clean-cut` | The speaker alone: just the cut, no graphics |
-| `explainer` | A narrated explainer from words alone, in a lit 3D room |
+| `explainer` | A narrated explainer from words alone, shot in a realistic, cinematic 3D room |
 | `paper-explainer` | The same in a handmade paper look, moving like stop-motion |
 | `low-poly-explainer` | The same in a bright low-poly look |
+| `documentary` | A true story told with real archive film, photos and documents, with a score |
+
+Any of them renders vertical, wide or square, short or long: say which in the chat, or use `--format`. Three of them (`explainer`, `talking-head-short`, `documentary`) carry a house look from the author's own channels, so a first video already has a bar to reach; it stays behind the scenes and is never shown as your reference.
 
 They are starting points. A reference always outranks them, and a style is yours when it carries your lessons.
 

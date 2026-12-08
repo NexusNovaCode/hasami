@@ -1,7 +1,7 @@
 // Planning a video in conversation before anything is made. Nothing renders here: the person and the editor
 // agree on a plan, and the build starts only when the person says go.
 import path from 'node:path';
-import { listStyles, listVersions, loadMedia, setStyle, touch } from './project.js';
+import { listStyles, listVersions, loadMedia, setFormat, setStyle, touch } from './project.js';
 import { activeProvider, ask } from './providers.js';
 import { listReferences, REFERENCE_USES, setReferenceUse } from './reference.js';
 import { extractJson, fmtTime, nowIso, ROOT, readJson, readText, writeJson } from './util.js';
@@ -133,6 +133,7 @@ export async function talk(projectDir, message, opts = {}) {
       .join('\n');
     touch(projectDir, { brief: planBrief(plan, asked), ...(plan.title ? { name: plan.title } : {}) });
     if (plan.style && plan.style !== meta.style) setStyle(projectDir, plan.style);
+    if (plan.format) setFormat(projectDir, plan.format);
   }
   return { reply, plan, ready, build, messages: state.messages, by: provider.name };
 }

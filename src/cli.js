@@ -23,7 +23,9 @@ import {
   loadVersion,
   newVersion,
   resolveProject,
+  SHAPES,
   saveStyleAs,
+  setFormat,
   summary,
 } from './project.js';
 import { activeProvider, detectProviders, PROVIDERS, testProvider } from './providers.js';
@@ -32,7 +34,7 @@ import { render } from './render.js';
 import { renderPage } from './scenes.js';
 import { transcriberStatus } from './transcribe.js';
 import { chooseVoice, installLocalVoice, LOCAL_MODEL, LOCAL_VOICES, speak, voiceOptions, voiceStatus } from './tts.js';
-import { copyDir, ensureDir, exists, fmtTime, home, ROOT, readJson, readText } from './util.js';
+import { copyDir, ensureDir, exists, fmtTime, home, IS_WIN, ROOT, readJson, readText, run } from './util.js';
 
 const VERSION = readJson(path.join(ROOT, 'package.json')).version;
 
@@ -114,6 +116,53 @@ function ask(question, { hidden = false } = {}) {
       resolve(answer.trim());
     });
   });
+}
+
+/**
+ * `hasami app --install`: a shortcut that opens Hasami in its own window, like any installed app.
+ * Windows: Start menu and desktop. Linux: the applications menu. macOS: printed steps (untested here).
+ */
+async function installShortcut() {
+  const bin = path.join(ROOT, 'bin', 'hasami.js');
+  if (IS_WIN) {
+    const ps = [
+      '$s = New-Object -ComObject WScript.Shell',
+      'foreach ($dir in @([Environment]::GetFolderPath("Programs"), [Environment]::GetFolderPath("Desktop"))) {',
+      '  $l = $s.CreateShortcut((Join-Path $dir "Hasami.lnk"))',
+      '  $l.TargetPath = $env:HASAMI_NODE',
+      `  $l.Arguments = '"' + $env:HASAMI_BIN + '" app'`,
+      '  $l.WorkingDirectory = $env:USERPROFILE',
+      '  $l.WindowStyle = 7',
+      '  $l.Description = "Edit video by leaving notes"',
+      '  $l.Save()',
+      '}',
+    ].join('; ');
+    const res = await run('powershell', ['-NoProfile', '-Command', ps], {
+      env: { ...process.env, HASAMI_NODE: process.execPath, HASAMI_BIN: bin },
+    });
+    if (res.code !== 0) throw new Error(`Could not make the shortcut: ${res.err.trim().split(/\r?\n/).pop()}`);
+    console.log('Hasami is in your Start menu and on your desktop. Open it like any app.');
+    return;
+  }
+  if (process.platform === 'linux') {
+    const dir = ensureDir(path.join(process.env.HOME || '', '.local', 'share', 'applications'));
+    fs.writeFileSync(
+      path.join(dir, 'hasami.desktop'),
+      `[Desktop Entry]
+Type=Application
+Name=Hasami
+Comment=Edit video by leaving notes
+Exec="${process.execPath}" "${bin}" app
+Terminal=false
+Categories=AudioVideo;Video;
+`
+    );
+    console.log('Hasami is in your applications menu.');
+    return;
+  }
+  console.log(
+    `On a Mac, run "hasami app" to open Hasami in its own window. To keep it in the Dock: open it, right-click its icon, Options, Keep in Dock.`
+  );
 }
 
 async function cmdDoctor(flags) {
@@ -351,11 +400,12 @@ function installSkill(flags) {
 const HELP = `hasami ${VERSION} — edit video by leaving notes
 
   hasami                      open the app in your browser
+  hasami app [--install]     open it in its own window; --install adds it to the Start menu and desktop
   hasami connect [provider]   pick the AI that edits for you (subscription CLI, local model or API key)
   hasami doctor               check ffmpeg, the transcriber and your AI
 
 Make a video
-  hasami new <name> [files…] [--style <style>] [--brief "what you want"]
+  hasami new <name> [files…] [--style <style>] [--format vertical|wide|square] [--brief "what you want"]
   hasami add <files…>         add footage, pictures or music to the project
   hasami cut [--brief "…"]    first cut: listen, plan, render a draft, check it
   hasami note "text" [--at 12.5] [--always]  leave a note (pinned to a time; --always makes it a rule for your style)
@@ -397,8 +447,13 @@ export async function main(argv) {
       return console.log(VERSION);
     case 'ui':
     case 'app': {
+      if (cmd === 'app' && flags.install) return installShortcut();
       const { startServer } = await import('./server.js');
-      return startServer({ port: flags.port ? Number(flags.port) : undefined, open: flags.open !== false });
+      return startServer({
+        port: flags.port ? Number(flags.port) : undefined,
+        open: flags.open !== false,
+        window: cmd === 'app',
+      });
     }
     case 'doctor':
       return cmdDoctor(flags);
@@ -426,12 +481,14 @@ export async function main(argv) {
     case 'new': {
       const name = rest.shift();
       if (!name) throw new Error('Usage: hasami new <name> [files…] [--style <style>] [--brief "…"]');
+      if (flags.format && !SHAPES[flags.format]) throw new Error('--format is vertical, wide or square.');
       const dir = createProject({
         name,
         style: flags.style || 'talking-head-short',
         brief: flags.brief || '',
         dir: flags.dir,
       });
+      if (flags.format) setFormat(dir, flags.format);
       for (const f of rest) importMedia(dir, f);
       if (flags.json) return console.log(JSON.stringify({ project: dir }));
       console.log(

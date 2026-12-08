@@ -164,6 +164,20 @@ export function setStyle(projectDir, styleId) {
   touch(projectDir, { style: styleId });
 }
 
+/** The frame shapes a person can ask for, whatever the style was made for. */
+export const SHAPES = { vertical: [1080, 1920], wide: [1920, 1080], square: [1080, 1080] };
+
+/** Make this project's copy of its style render at a shape: vertical, wide or square. Unknown shapes change nothing. */
+export function setFormat(projectDir, shape) {
+  const size = SHAPES[shape];
+  if (!size) return false;
+  const file = path.join(projectDir, 'style', 'style.json');
+  const st = readJson(file);
+  if (st.format?.width === size[0] && st.format?.height === size[1]) return false;
+  writeJson(file, { ...st, format: { ...(st.format || {}), width: size[0], height: size[1] } });
+  return true;
+}
+
 export function touch(projectDir, patch = {}) {
   const file = path.join(projectDir, 'project.json');
   writeJson(file, { ...readJson(file), ...patch, updated: nowIso() });
