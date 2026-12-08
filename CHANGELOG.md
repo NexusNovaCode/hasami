@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-08)
 
 First version.
 
@@ -17,7 +17,11 @@ First version.
 - A tools list (`hasami tools`, Tools in the app) with a setup request to hand to your own AI; you can add entries of your own.
 - A natural voice: `hasami voice setup` installs Kokoro (open, local, free); ElevenLabs, Fish Audio, Google Cloud and OpenAI voices with your own key; held silences in a script; a light finish on every generated voice.
 - Scenes are shot in a lit 3D room (three.js, vendored): depth of field, motion blur, haze, shadows, and real objects with labels that point at them. The explainer style's pace is measured from finished videos.
-- Sound design for videos made from words: a kit of sounds made in code (no files, no licences) and placement from what happens on screen.
+- Sound design for videos made from words: recorded-quality whooshes, swishes, pops and ticks from earshot (MIT, made by code), a different variant for each video, placed from what happens on screen.
+- Music out of the box: four CC0 beds picked by the style's mood, never the same as your last two videos, about 10 dB under the voice. Your own music file always wins.
+- A realistic look for scenes in a room: real scale, the camera at eye level, a dark dressed kitchen, soft contact shadows, haze and depth of field.
+- House looks (cinematic explainer, talking head with animations, documentary), any shape (vertical, wide, square), a palette chosen per video, and knowledge of platforms and of what makes a video feel made by a person.
+- Gemini voices as an option, and Hasami as an app with its own icon (`hasami app --install`).
 - A new look for the app: a chat-style welcome where you describe the video, drop footage or add a reference; a sidebar with your videos and styles; a Files tab that sorts footage, pictures, sound, references and versions.
 - Your own command as the editor, references by link or creator name, a brand colour and logo in the style, and EDL export for Resolve and Premiere.
 - Plan first: a new video opens a conversation. The editor proposes a plan (title, length, beats) beside the chat, and builds only when you say go or press Build it. A microphone on the home box and in the chat.
