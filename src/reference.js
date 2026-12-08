@@ -130,7 +130,20 @@ export async function contactSheet(file, out, duration) {
   return out;
 }
 
-export async function addReference(projectDir, source, { likes = '', name = '' } = {}) {
+/** How a reference is meant: "match" (follow its style closely) or "inspire" (take only what they like). */
+export const REFERENCE_USES = ['match', 'inspire'];
+
+/** Record how the person wants their references used: every reference in the project, or the one named by id. */
+export function setReferenceUse(projectDir, use, id = null) {
+  if (!REFERENCE_USES.includes(use)) throw new Error(`A reference is used to "match" or to "inspire", not "${use}".`);
+  for (const r of listReferences(projectDir)) {
+    if (id && r.id !== id) continue;
+    const { id: _id, dir, ...stored } = r;
+    writeJson(path.join(dir, 'reference.json'), { ...stored, use });
+  }
+}
+
+export async function addReference(projectDir, source, { likes = '', name = '', use = null } = {}) {
   // A creator's name instead of a link or a file: study their most relevant video.
   if (!/^https?:\/\//i.test(source) && !exists(source) && !/[\\/]/.test(source)) source = `ytsearch1:${source}`;
   const isUrl = /^(https?:\/\/|ytsearch\d*:)/i.test(source);
@@ -165,6 +178,7 @@ export async function addReference(projectDir, source, { likes = '', name = '' }
       name: isUrl ? source.replace(/^ytsearch\d*:/, '') : safeName(name || path.basename(source)),
       added: nowIso(),
       likes: String(likes || '').slice(0, 1000),
+      use: REFERENCE_USES.includes(use) ? use : null,
       file: path.basename(file),
       sheet,
       analysis,

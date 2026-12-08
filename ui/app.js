@@ -3329,7 +3329,19 @@ function paintMedia(box) {
       ),
       ib('x', 'Remove from the project', {
         class: 'ib x',
-        onclick: async () => {
+        // Removing deletes the project's copy, which may be the only one: the first click asks, the second removes.
+        onclick: async (e) => {
+          const btn = e.currentTarget;
+          if (!btn.classList.contains('armed')) {
+            btn.classList.add('armed');
+            btn.title = btn.ariaLabel = `Click again to remove ${name} from this project`;
+            toast(`Click the × again to remove ${name}. The project's copy is deleted.`);
+            setTimeout(() => {
+              btn.classList.remove('armed');
+              btn.title = btn.ariaLabel = 'Remove from the project';
+            }, 4000);
+            return;
+          }
           await api(`/projects/${p.id}/media/${encodeURIComponent(name)}`, { method: 'DELETE' }).catch(fail);
           await reload();
         },

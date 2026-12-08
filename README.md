@@ -153,7 +153,19 @@ The model only ever sees text and returns a plan. It never touches your files; e
 
 ## Your style
 
-Five starter styles ship in [`styles/`](styles/): `talking-head-short`, `punchy-short`, `wide-talk`, `clean-cut` and `explainer`. They are starting points. A style is yours when it carries your lessons.
+Seven starter styles ship in [`styles/`](styles/). The editor picks one from what you ask for when you do not give a reference:
+
+| Style | For |
+| --- | --- |
+| `talking-head-short` | Someone talking to camera, cut into a story, with animated graphics over them where they help |
+| `punchy-short` | Fast news, tips and hype from footage |
+| `wide-talk` | 16:9 talks, courses and webinar clips |
+| `clean-cut` | The speaker alone: just the cut, no graphics |
+| `explainer` | A narrated explainer from words alone, in a lit 3D room |
+| `paper-explainer` | The same in a handmade paper look, moving like stop-motion |
+| `low-poly-explainer` | The same in a bright low-poly look |
+
+They are starting points. A reference always outranks them, and a style is yours when it carries your lessons.
 
 - Add a reference: Hasami measures its cut rate, pace, length, loudness and opening, and writes your `STYLE.md` from the numbers and from what you say you like about it. It never copies the reference's content.
 - Every style declares five things: the first frame and line, what the viewer knows by second 10, the loops, the payoff, and the feeling and pace.
@@ -172,6 +184,7 @@ Five starter styles ship in [`styles/`](styles/): `talking-head-short`, `punchy-
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | Connecting an AI, a transcriber and a voice. What leaves your computer. |
 | [docs/AUTOMATE.md](docs/AUTOMATE.md) | Running a locked style on its own, and posting through official APIs. |
 | [docs/PLAN.md](docs/PLAN.md) | The `edit.json` format. |
+| [docs/MATTING.md](docs/MATTING.md) | Cutting out the speaker for words behind them and background blur: which tool, and its licence. |
 | [docs/SUPPORT.md](docs/SUPPORT.md) | What is tested on which platform and with which tools. |
 | [AGENTS.md](AGENTS.md) | For AI agents driving Hasami. |
 

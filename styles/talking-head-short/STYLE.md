@@ -22,6 +22,7 @@ A starter style. Copy it, change it, make it yours: every note you leave on a cu
 | Framing | The speaker fills the vertical frame. A punch-in of 15 percent or more marks a new point; smaller changes read as a mistake. |
 | Captions | Always on. Up to four words at a time, white with one accent colour for key words, inside the safe area. |
 | Pictures | A picture covers the speaker when they describe something, never while they make a claim. A still drifts slowly. |
+| Graphics | When there is no footage of what they talk about, draw it: the number they say counting up, the thing they describe with its parts labelled, the steps they list, the two things they compare. In the half of the frame their face is not in, on the word, for 2 to 4 seconds. About one every 6 to 10 seconds, each a new idea. Never a fact they did not say. |
 | Titles | At most one, in the first three seconds, five words or fewer. |
 | Sound | Voice loudest. Music, if any, about 20 dB under it and ducked while they speak. Delivered at -14 LUFS. |
 

@@ -52,6 +52,11 @@ Times are seconds. "in" and "out" are times in the source file. "at" and "dur" a
   "overlays": [
     { "src": "product.jpg", "at": 4.2, "dur": 2.5, "layout": "full", "hide_captions": false }
   ],
+  "graphics": [
+    { "at": 6.1, "dur": 3.0, "layout": "top", "scene": { "type": "number", "value": 40, "suffix": "%", "label": "of the day on email" } }
+  ],
+  "backdrop": [ { "text": "luxury", "at": 2.1, "dur": 1.8 } ],
+  "background": { "blur": 0.5 },
   "titles": [ { "text": "Five words or fewer", "at": 0.2, "dur": 2.0, "pos": "top" } ],
   "captions": { "enabled": true, "emphasis": ["notes", "hours"], "replace": { "misheard": "correct" } },
   "music": { "src": "music.mp3", "gain_db": -20, "duck": true },
@@ -65,6 +70,10 @@ Times are seconds. "in" and "out" are times in the source file. "at" and "dur" a
   - fit: "cover" (default, fills the frame) or "blur" (whole source visible over a blurred copy).
   - To change framing mid-sentence, split one stretch into two clips that meet at the same source time with different zoom.
 - overlays: pictures or video laid over the cut. layout is "full", "top", "bottom" (half the frame) or "pip" (a small window). Stills drift slowly by themselves.
+- graphics: animated pictures drawn for this video and laid over the speaker, for when there is no footage of the thing they talk about. "scene" is one scene from the scene kit (number, object, flow, bullets, compare, bars, line, statement, network, globe), written as in the scene kit's examples, without "at". layout "top" or "bottom" covers that half of the frame (choose the half the speaker's face is not in), "full" cuts away to the graphic. Start it on the word it shows, hold it 2 to 4 seconds, and give each a new idea: a number the speaker says, the thing they describe, the steps they list, the two things they compare. A graphic never shows a fact the speaker did not say.
+- backdrop: one key word, huge, behind the speaker, so their head covers part of it, on the word they say. One or two words, the word that carries the line ("luxury", "more demand"), held 1 to 2.5 seconds, at most one every few seconds; the normal captions keep running in front. Optional "color" (hex) and "y" (where the top of the word sits, 0.05 to 0.6 of the height, about 0.2 puts it at head height). Needs a matte of the footage; the media list says if one exists or can be made.
+- background: { "blur": 0 to 1 } softens everything behind the speaker, so they stand out like shot on a big lens. 0.3 to 0.6 is natural. Needs a matte, like backdrop.
+- overlays may set "depth": "behind" to sit a picture behind the speaker (a screenshot floating beside them). Needs a matte.
 - titles: pos is "top", "center" or "bottom".
 - music, sfx: only files from the media list.
 - Leave out anything you do not use.

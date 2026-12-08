@@ -5,6 +5,8 @@ import { planFirstCut, planRevision, planStyle } from './agent.js';
 import { check } from './check.js';
 import { getConfig, setConfig } from './config.js';
 import { ffmpeg as ffmpegRun } from './ffmpeg.js';
+import { drawGraphics } from './graphics.js';
+import { existingMattes, makeMatte, matteTool } from './matte.js';
 import { autoCut, snapToWords, validateEdit } from './plan.js';
 import {
   addLesson,
@@ -42,6 +44,15 @@ export async function eyes(projectDir, ctx, version, notes = []) {
         file,
         name: `footage-${out.length + 1}.jpg`,
         what: `16 frames of ${name}, evenly spaced over its ${m.duration.toFixed(0)} s, left to right, top to bottom. Use it to see who and what is in frame and where the subject sits.`,
+      });
+    }
+    // The videos they love, so the editor can take each one apart: captions, words behind the speaker, cards, blur.
+    for (const r of (ctx.references || []).slice(0, 2)) {
+      if (!r.sheet || !fs.existsSync(path.join(r.dir, r.sheet))) continue;
+      out.push({
+        file: path.join(r.dir, r.sheet),
+        name: `reference-${out.length + 1}.jpg`,
+        what: `16 frames of the reference "${r.name}" (${r.use === 'match' ? 'they want to match it' : 'inspiration'}). Take it apart: how captions look and where they sit, big words behind the speaker, cards or screens beside them, background blur, framing changes, colour. Rebuild what you can.`,
       });
     }
     for (const [name] of Object.entries(ctx.media)
@@ -176,8 +187,63 @@ function baselinePlan(media, transcripts, style) {
   return { clips: autoCut(transcripts[name], media[name], style, name) };
 }
 
+/**
+ * The mattes a plan's layered effects need (words or pictures behind the speaker, background blur). Missing ones are
+ * made with the person's matte tool when one is set up; otherwise the render leaves those effects out and says so.
+ */
+async function mattesFor(projectDir, edit, ctx, emit, opts) {
+  const wants =
+    edit.backdrop?.length > 0 || edit.background?.blur > 0 || edit.overlays.some((o) => o.depth === 'behind');
+  if (!wants) return { mattes: {}, findings: [] };
+  const videos = [
+    ...new Set(edit.clips.filter((c) => ctx.media[c.src]?.kind === 'video' && c.fit !== 'blur').map((c) => c.src)),
+  ];
+  let mattes = existingMattes(projectDir, videos);
+  const missing = videos.filter((n) => !mattes[n]);
+  if (missing.length && matteTool()) {
+    for (const name of missing) {
+      emit({ step: 'matte', state: 'working', text: `Cutting the speaker out of ${name}` });
+      await makeMatte(projectDir, name, { signal: opts.signal });
+    }
+    emit({ step: 'matte', state: 'done', text: 'Speaker cut out' });
+    mattes = existingMattes(projectDir, videos);
+  }
+  const still = videos.filter((n) => !mattes[n]);
+  return {
+    mattes,
+    findings: still.length
+      ? [
+          {
+            level: 'warn',
+            code: 'no_matte',
+            message: `Words behind the speaker and background blur were left out: ${still.join(', ')} has no matte. Set up a matte tool (docs/MATTING.md) and render again.`,
+          },
+        ]
+      : [],
+  };
+}
+
 export async function finish(projectDir, input, ctx, meta, emit, opts) {
-  const { edit, findings } = validateEdit(input, ctx.media, ctx.style.values);
+  // Graphics from the scene kit are drawn first, then laid over the cut like any other overlay.
+  let drawn = [];
+  if (Array.isArray(input?.graphics) && input.graphics.length) {
+    emit({
+      step: 'graphics',
+      state: 'working',
+      text: `Drawing ${input.graphics.length} graphic${input.graphics.length === 1 ? '' : 's'}`,
+    });
+    const g = await drawGraphics(projectDir, input.graphics, ctx, { signal: opts.signal });
+    drawn = g.findings;
+    ctx.media = await loadMedia(projectDir);
+    input = { ...input, overlays: [...(input.overlays || []), ...g.overlays] };
+    emit({
+      step: 'graphics',
+      state: 'done',
+      text: `${g.overlays.length} graphic${g.overlays.length === 1 ? '' : 's'} drawn`,
+    });
+  }
+  const { edit, findings: planFindings } = validateEdit(input, ctx.media, ctx.style.values);
+  const findings = [...drawn, ...planFindings];
   const errors = findings.filter((f) => f.level === 'error');
   if (errors.length) {
     const err = new Error('The plan cannot be rendered: ' + errors.map((e) => e.message).join(' '));
@@ -203,12 +269,15 @@ export async function finish(projectDir, input, ctx, meta, emit, opts) {
     progress: 0,
     version: v.id,
   });
+  const layers = await mattesFor(projectDir, clean, ctx, emit, opts);
+  findings.push(...layers.findings);
   let last = 0;
   const renderStarted = Date.now();
   await render(
     clean,
     {
       projectDir,
+      mattes: layers.mattes,
       sources: ctx.media,
       transcripts: ctx.transcripts,
       style: ctx.style.values,
@@ -421,10 +490,12 @@ export async function rerender(projectDir, emit = noop, opts = {}) {
     progress: 0,
     version: v.id,
   });
+  const layers = await mattesFor(projectDir, edit, ctx, emit, opts);
   const out = await render(
     edit,
     {
       projectDir,
+      mattes: layers.mattes,
       sources: ctx.media,
       transcripts: ctx.transcripts,
       style: ctx.style.values,

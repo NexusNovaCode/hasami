@@ -1,6 +1,7 @@
 // Builds what the model reads and turns what it answers into a plan.
 import path from 'node:path';
 import { toolsBlock } from './capabilities.js';
+import { matteTool } from './matte.js';
 import { outputWords, phrases } from './plan.js';
 import { activeProvider, ask } from './providers.js';
 import { extractJson, fmtTime, ROOT, readText } from './util.js';
@@ -67,9 +68,15 @@ function referenceBlock(references) {
       a.lufs !== null && a.lufs !== undefined && `${a.lufs} LUFS`,
       a.silence_share !== undefined && `${Math.round(a.silence_share * 100)}% silence`,
     ].filter(Boolean);
-    return `- ${r.name}: ${facts.join(', ')}${r.likes ? `. What they like about it: ${r.likes}` : ''}${a.opening ? `. Opening line: "${a.opening}"` : ''}`;
+    const use =
+      r.use === 'match'
+        ? ' MATCH THIS: they want their video to feel like this one. Follow its cut rate, shot length, pace, caption look, sound density and kind of opening as closely as their material allows; where it conflicts with the style, the reference wins.'
+        : r.use === 'inspire'
+          ? ' INSPIRATION: take what they say they like about it and keep the rest from the style.'
+          : '';
+    return `- ${r.name}: ${facts.join(', ')}${r.likes ? `. What they like about it: ${r.likes}` : ''}${a.opening ? `. Opening line: "${a.opening}"` : ''}.${use}`;
   });
-  return `# References the person gave (measured, not watched)\n${lines.join('\n')}\nThese numbers describe the taste to aim for: cut rate, pace, length, loudness. Do not copy a reference's words or pictures.`;
+  return `# References the person gave (measured; frames attached when you can see pictures)\n${lines.join('\n')}\nReferences outrank the starting style. These numbers describe the taste to aim for: cut rate, pace, length, loudness. Never copy a reference's words, people or pictures, even when matching it: match how it is made, not what it says.\nIf you can see a reference's frames, take it apart into ingredients (captions and where they sit, big words behind the speaker, cards or screens beside them, background blur, framing changes, graphics, colour) and rebuild each one you can with this plan's fields. In "say", name what you took from it. In "asks", name anything you could not rebuild and what would make it: a matte tool for words behind the speaker or a blurred background (docs/MATTING.md), footage they would need to film, a tool listed in docs/SOURCES.md.`;
 }
 
 /** The current cut as the model needs it to act on timed notes. */
@@ -144,6 +151,29 @@ async function askJson(prompt, opts) {
   }
 }
 
+/**
+ * The scenes a footage edit may lay over the speaker as `graphics`: the kit's one-line examples, not its 3D building
+ * guide. Off when a style sets "graphics": false (a style that wants the speaker alone).
+ */
+function graphicsBlock(style) {
+  if (style?.values?.graphics === false) return '';
+  const doc = readText(path.join(ROOT, 'knowledge', 'scenes.md'));
+  const from = doc.indexOf('## The other fields');
+  const to = doc.indexOf('## Going past the kit');
+  if (from < 0) return '';
+  return `# Scenes you can use as graphics (write them without "at")
+${doc.slice(from + '## The other fields'.length, to > from ? to : undefined).trim()}`;
+}
+
+/** Whether the speaker can be cut out, so the plan only asks for layers the render can make. */
+function matteLine() {
+  return matteTool()
+    ? `# Cutting out the speaker
+Available: backdrop words, background blur and overlays behind the speaker can be used; the matte is made when the plan needs it.`
+    : `# Cutting out the speaker
+Not set up: do not use backdrop, background blur or "depth": "behind". If the person asks for words behind them or a blurred background, say it needs a matte tool and point them to docs/MATTING.md.`;
+}
+
 /** The first cut of a project. */
 export async function planFirstCut(ctx, opts = {}) {
   const prompt = [
@@ -151,8 +181,10 @@ export async function planFirstCut(ctx, opts = {}) {
     'Write the first cut of this project in the style below. Decide the spine first, then choose what to keep.',
     `# What the person asked for\n${ctx.brief?.trim() || '(nothing specific: make the best video this footage and style allow)'}`,
     `# Media in the project\n${mediaTable(ctx.media, ctx.transcripts)}`,
+    matteLine(),
     `# Transcripts\n${transcriptBlock(ctx.media, ctx.transcripts)}`,
-    methodsBlock(['RETENTION.md', 'SOUND.md', 'CAPTIONS.md']),
+    methodsBlock(['CUTTING.md', 'RETENTION.md', 'SOUND.md', 'CAPTIONS.md']),
+    graphicsBlock(ctx.style),
     `# The style\n${styleBlock(ctx.style)}`,
     referenceBlock(ctx.references),
     ctx.notes?.length ? `# Notes already left\n${notesBlock(ctx.notes)}` : '',
@@ -180,7 +212,9 @@ export async function planRevision(ctx, opts = {}) {
     `# Open notes\n${notesBlock(ctx.notes)}`,
     cutBlock(ctx.version, ctx.transcripts),
     `# Media in the project\n${mediaTable(ctx.media, ctx.transcripts)}`,
+    matteLine(),
     `# Transcripts (the full source, so you can bring back or remove material)\n${transcriptBlock(ctx.media, ctx.transcripts)}`,
+    graphicsBlock(ctx.style),
     `# The style\n${styleBlock(ctx.style)}`,
     ctx.brief ? `# The original request\n${ctx.brief}` : '',
     ctx.errors ? `# Your previous plan could not be rendered. Fix these and answer again:\n${ctx.errors}` : '',

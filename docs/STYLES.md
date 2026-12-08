@@ -43,6 +43,8 @@ A contact sheet (`references/<name>/sheet.jpg`) is saved too, so you, or an agen
 
 A reference teaches rhythm and shape. Its words, footage, music and graphics are never used in your video.
 
+Each reference is used one of two ways, and the editor asks which when it is not clear: **match** (make it feel like this one: its cut rate, shot length, pace, captions and opening, as closely as your material allows) or **inspire** (take what you say you like about it, keep the rest from the style). Set it yourself with `hasami reference add <file> --use match` or `--use inspire`.
+
 ## `style.json`
 
 ```json
@@ -65,6 +67,9 @@ A reference teaches rhythm and shape. Its words, footage, music and graphics are
 - `pace.max_still`: the longest the picture may go without a change before the check warns.
 - `captions.size`, `captions.y`: fractions of the frame height. `y` is where the caption's baseline sits, from the top.
 - `captions.font`: a font installed on your computer, or a file in the project's `fonts/` folder. Empty uses a system font.
+- `graphics`: `false` keeps animated graphics off footage edits (the speaker alone).
+- `scenes.theme`: the colours of drawn scenes (`bg`, `bg2`, `fg`, `muted`, `accent`, `accent2`).
+- `scenes.look`: `step` (6, 8, 12 or 15) draws motion on that many drawings a second, like hand animation; `grain` (0 to 1) lays a paper texture over the frame; `flat_shading` (true) shows 3D shapes as flat faces, the low-poly look.
 - Anything you leave out takes the default.
 
 ## Sharing

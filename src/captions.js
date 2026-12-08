@@ -86,3 +86,40 @@ export function buildAss({ width, height, captions = [], titles = [], style }) {
   }
   return lines.join('\n') + '\n';
 }
+
+/**
+ * Big words behind the speaker: each backdrop item is one or two words, huge, in the accent colour, placed in the
+ * upper part of the frame so the speaker's head and shoulders cover part of it. Drawn on the background layer, under
+ * the cut-out speaker, so it only exists when the video has a matte.
+ * item: { text, at, dur, color?, y? } with y the top of the words as a fraction of the height.
+ */
+export function buildBackdropAss({ width, height, items = [], style }) {
+  const c = style?.captions || {};
+  const font = c.font || defaultFont();
+  const lines = items.map((b) => {
+    const text = String(b.text || '').trim();
+    const letters = Math.max(3, text.length);
+    // As big as fits: about 15 % of the height for a short word, smaller for longer ones, always inside the width.
+    const size = Math.round(Math.min(height * 0.15, (width * 1.7) / letters));
+    const y = Math.round(height * Math.min(0.6, Math.max(0.05, Number(b.y) || 0.22)));
+    const color = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : c.accent || '#FFD84D';
+    const fx = `{\\fs${size}\\c${assColor(color)}\\fad(140,220)\\fscx112\\fscy112\\t(0,260,\\fscx100\\fscy100)}`;
+    return `Dialogue: 0,${assTime(b.at)},${assTime(b.at + b.dur)},Back,,0,0,${y},,${fx}${esc(c.uppercase === false ? text : text.toUpperCase())}`;
+  });
+  return [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${width}`,
+    `PlayResY: ${height}`,
+    'WrapStyle: 2',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Back,${font},${Math.round(height * 0.12)},${assColor('#FFFFFF')},${assColor('#FFFFFF')},${assColor('#000000')},${assColor('#000000', 1)},1,0,0,0,100,100,-2,0,1,0,0,8,${Math.round(width * 0.03)},${Math.round(width * 0.03)},0,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...lines,
+    '',
+  ].join('\n');
+}

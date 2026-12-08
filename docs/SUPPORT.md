@@ -38,6 +38,7 @@ Hasami is early (0.1). This page says, for each platform and tool, how sure we a
 | Kokoro (local natural voice) | Used |
 | The computer's own voice | Used on Windows; wired on macOS and Linux |
 | ElevenLabs, Fish Audio, Google Cloud, OpenAI voices | Wired |
+| Cutting out the speaker (your own matte tool, [MATTING.md](MATTING.md)) | Used on Windows with MediaPipe; other tools wired through `matte.command` |
 | Drawn scenes (Chrome, Edge, Chromium or Brave) | Used on Windows; wired elsewhere (no automated test draws scenes yet) |
 
 ## If you are an AI agent setting Hasami up

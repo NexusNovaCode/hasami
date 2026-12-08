@@ -385,9 +385,7 @@ async function download(f, dir, onProgress, signal) {
   const part = target + '.part';
   const res = await fetch(f.url, { signal, redirect: 'follow' });
   if (!res.ok || !res.body)
-    throw new Error(
-      `Could not download ${f.name} (${res.status}). Check your connection and run "hasami voice setup" again.`
-    );
+    throw new Error(`Could not download ${f.name} (${res.status}). Check your connection and run the setup again.`);
   const file = fs.createWriteStream(part);
   let got = 0;
   for await (const chunk of res.body) {

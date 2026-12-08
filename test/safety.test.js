@@ -44,3 +44,39 @@ test('a plan naming a built-in property as its source is refused, not crashed on
     assert.doesNotThrow(() => validateEdit({ clips: [{ src, in: 0, out: 5 }] }, media));
   }
 });
+
+test('a reference can be marked to match or to inspire, and the editor is told which', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { setReferenceUse, listReferences } = await import('../src/reference.js');
+  const { referenceBlock } = await import('../src/agent.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-ref-'));
+  const refDir = path.join(dir, 'references', 'a');
+  fs.mkdirSync(refDir, { recursive: true });
+  fs.writeFileSync(path.join(refDir, 'reference.json'), JSON.stringify({ name: 'a.mp4', analysis: { duration: 30 } }));
+  assert.throws(() => setReferenceUse(dir, 'copy'));
+  setReferenceUse(dir, 'match');
+  const refs = listReferences(dir);
+  assert.equal(refs[0].use, 'match');
+  assert.match(referenceBlock(refs), /MATCH THIS/);
+  setReferenceUse(dir, 'inspire');
+  assert.match(referenceBlock(listReferences(dir)), /INSPIRATION/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('backdrop words are written as real ASS override tags', async () => {
+  const { buildBackdropAss } = await import('../src/captions.js');
+  const ass = buildBackdropAss({
+    width: 1080,
+    height: 1920,
+    items: [{ text: 'more', at: 1, dur: 2 }],
+    style: { captions: { accent: '#FFD84D' } },
+  });
+  const line = ass.split('\n').find((l) => l.startsWith('Dialogue:'));
+  assert.match(line, /\{\\fs\d+\\c&H/);
+  assert.match(line, /\\fad\(140,220\)/);
+  assert.match(line, /\\t\(0,260,/);
+  assert.match(line, /MORE$/);
+  assert.doesNotMatch(ass, /[\f\t]/);
+});

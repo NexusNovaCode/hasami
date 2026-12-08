@@ -13,12 +13,16 @@ export async function planScript(ctx, opts = {}) {
     'There is no footage. A voice will read what you write, and designed scenes will be drawn to it. Write the script only.',
     `# What the person asked for\n${ctx.brief}`,
     `# How to write it\n${knowledge('SCRIPTING.md')}`,
-    methodsBlock(['RETENTION.md', 'VOICE.md']),
+    methodsBlock(['DIRECTING.md', 'RETENTION.md', 'VOICE.md']),
     `# The style\n${styleBlock(ctx.style)}`,
     referenceBlock(ctx.references),
     ctx.notes ? `# Notes from the person on the previous version. Follow them.\n${ctx.notes}` : '',
     ctx.previous ? `# The previous script\n${ctx.previous}` : '',
-    `# Rules for this script
+    `# Before you write: direct it
+- Think of three angles a good channel could take on this (a question the viewer has, a surprising fact, a small story or "what if"). Pick the one with the strongest hook and a payoff the viewer can use or repeat. Name it in "say".
+- Choose the signature: ONE visual idea that carries the whole video, an object, a place or a metaphor the pictures keep returning to and changing (one microwave opened up, a calendar that fills, a city seen from above). Not a new gimmick in every scene. One strong idea beats ten decorations.
+
+# Rules for this script
 - Length: aim for the middle of the style's target length at the style's words a minute (pace.words_per_minute, else about 160), unless the request says otherwise. Count the words before you answer.
 - State only what you are sure is true. If the topic needs facts you cannot verify, say so in "asks" and write around them. Never invent a number, a quote or a source.
 - It will be read by a voice, so write for the ear: short sentences, no brackets, no lists, no headings, numbers written the way they are said.
@@ -29,7 +33,7 @@ export async function planScript(ctx, opts = {}) {
 One JSON object:
 {
   "title": "working title, five words or fewer",
-  "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "" },
+  "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "", "signature": "the one visual idea, in a sentence" },
   "script": "the narration as plain text, one sentence per line",
   "say": "two sentences to the person: the angle you chose and why",
   "asks": ["facts to confirm, or anything you need. Empty if nothing."]
@@ -54,11 +58,14 @@ export async function planScenes(ctx, opts = {}) {
     `The narration is recorded (${ctx.duration.toFixed(1)} s). Choose what is on screen at every moment. The picture shows what the voice is saying at that moment; it does not repeat the sentence as text.`,
     `# The narration, with the time each phrase is spoken\n${lines}`,
     `# The scene kit\n${knowledge('scenes.md')}`,
-    methodsBlock(['MOTION.md']),
+    methodsBlock(['DIRECTING.md', 'MOTION.md']),
     `# Frame\n${ctx.format.width}x${ctx.format.height}. Captions of the narration are burned in under the scenes by the renderer, so a scene never needs to repeat the spoken sentence.`,
     `# Pictures in the project you may use in "image" scenes\n${pictures || '(none)'}`,
     `# The style\n${styleBlock(ctx.style)}`,
     ctx.brief ? `# The original request\n${ctx.brief}` : '',
+    ctx.spine?.signature
+      ? `# The signature idea\n${ctx.spine.signature}\nCarry it: the first and last scenes show it, and most scenes return to it, each time changed (opened, filled, lit, moved). Cutaways (a number, a magnified view) sit between its shots.`
+      : '',
     ctx.current ? `# The current scenes (change only what the notes ask)\n${JSON.stringify(ctx.current)}` : '',
     ctx.notes ? `# Notes from the person. Handle every one.\n${ctx.notes}` : '',
     ctx.errors ? `# Problems with your previous scenes. Fix them.\n${ctx.errors}` : '',

@@ -55,6 +55,8 @@ const HOT = T.hot || '#ff7a3d',
 
 const SUBJECTS = new Set(['globe', 'network', 'bars', 'particles', 'object']);
 const draft = (D.samples || 12) < 8;
+// A style's look: "flat_shading" shows every face of a shape as one flat colour, the low-poly look.
+const FLAT = D.look?.flat_shading === true;
 
 function build() {
   const canvas = document.createElement('canvas');
@@ -96,7 +98,12 @@ function build() {
   // The place: a floor that takes shadows and reflections, and a far wall of light the haze sits in.
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(400, 400),
-    new THREE.MeshStandardMaterial({ color: mixc(T.bg, '#000000', 0.25), roughness: 0.34, metalness: 0.55 })
+    new THREE.MeshStandardMaterial({
+      flatShading: FLAT,
+      color: mixc(T.bg, '#000000', 0.25),
+      roughness: 0.34,
+      metalness: 0.55,
+    })
   );
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
@@ -218,11 +225,20 @@ function build() {
   camera.setViewOffset(W, H, 0, Math.round(H / 2 - cy), W, H);
 
   const mats = {
-    satin: (c, o = {}) => new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.42, metalness: 0.15, ...o }),
-    metal: (c, o = {}) => new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.36, metalness: 0.95, ...o }),
+    satin: (c, o = {}) =>
+      new THREE.MeshStandardMaterial({ flatShading: FLAT, color: col(c), roughness: 0.42, metalness: 0.15, ...o }),
+    metal: (c, o = {}) =>
+      new THREE.MeshStandardMaterial({ flatShading: FLAT, color: col(c), roughness: 0.36, metalness: 0.95, ...o }),
     glow: (c, k = 1.6) =>
-      new THREE.MeshStandardMaterial({ color: col(c), emissive: col(c), emissiveIntensity: k, roughness: 0.5 }),
-    clay: (c, o = {}) => new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.82, metalness: 0, ...o }),
+      new THREE.MeshStandardMaterial({
+        flatShading: FLAT,
+        color: col(c),
+        emissive: col(c),
+        emissiveIntensity: k,
+        roughness: 0.5,
+      }),
+    clay: (c, o = {}) =>
+      new THREE.MeshStandardMaterial({ flatShading: FLAT, color: col(c), roughness: 0.82, metalness: 0, ...o }),
     glass: (c, o = {}) =>
       new THREE.MeshPhysicalMaterial({
         color: col(c),
@@ -306,14 +322,19 @@ function build() {
       const top = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(16, 0.14, 4.4),
-          new THREE.MeshStandardMaterial({ color: mixc('#2b2a29', T.bg2, 0.25), roughness: 0.22, metalness: 0.12 })
+          new THREE.MeshStandardMaterial({
+            flatShading: FLAT,
+            color: mixc('#2b2a29', T.bg2, 0.25),
+            roughness: 0.22,
+            metalness: 0.12,
+          })
         )
       );
       top.position.set(0, -0.07, -0.2);
       const body = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(16, 3.2, 4.0),
-          new THREE.MeshStandardMaterial({ color: '#1d1f24', roughness: 0.6 })
+          new THREE.MeshStandardMaterial({ flatShading: FLAT, color: '#1d1f24', roughness: 0.6 })
         )
       );
       body.position.set(0, -1.74, -0.35);
@@ -321,7 +342,7 @@ function build() {
       for (let k = -3; k <= 3; k++) {
         const seam = new THREE.Mesh(
           new THREE.BoxGeometry(0.03, 3.0, 0.02),
-          new THREE.MeshStandardMaterial({ color: '#0d0e10', roughness: 0.9 })
+          new THREE.MeshStandardMaterial({ flatShading: FLAT, color: '#0d0e10', roughness: 0.9 })
         );
         seam.position.set(k * 2.3 + 1.15, -1.78, 1.66);
         g.add(seam);
@@ -335,6 +356,7 @@ function build() {
       const back = new THREE.Mesh(
         new THREE.PlaneGeometry(18, 7),
         new THREE.MeshStandardMaterial({
+          flatShading: FLAT,
           map: tileTex(),
           roughness: 0.4,
           metalness: 0.05,
@@ -346,7 +368,7 @@ function build() {
       const upper = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(16, 1.9, 1.0),
-          new THREE.MeshStandardMaterial({ color: '#23262c', roughness: 0.55 })
+          new THREE.MeshStandardMaterial({ flatShading: FLAT, color: '#23262c', roughness: 0.55 })
         )
       );
       upper.position.set(0, 4.15, -1.9);
@@ -369,13 +391,13 @@ function build() {
       const top = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(14, 0.16, 4.2),
-          new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.48, metalness: 0.02 })
+          new THREE.MeshStandardMaterial({ flatShading: FLAT, map: woodTex(), roughness: 0.48, metalness: 0.02 })
         )
       );
       top.position.set(0, -0.08, -0.3);
       const back = new THREE.Mesh(
         new THREE.PlaneGeometry(20, 8),
-        new THREE.MeshStandardMaterial({ color: mixc('#3a3d44', T.bg2, 0.4), roughness: 0.9 })
+        new THREE.MeshStandardMaterial({ flatShading: FLAT, color: mixc('#3a3d44', T.bg2, 0.4), roughness: 0.9 })
       );
       back.position.set(0, 3, -2.6);
       back.receiveShadow = true;
@@ -388,7 +410,7 @@ function build() {
       const shelf = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(5, 0.1, 0.8),
-          new THREE.MeshStandardMaterial({ color: '#2a2c31', roughness: 0.6 })
+          new THREE.MeshStandardMaterial({ flatShading: FLAT, color: '#2a2c31', roughness: 0.6 })
         )
       );
       shelf.position.set(3.6, 3.6, -2.2);
@@ -540,7 +562,12 @@ function build() {
       const body = shadow(
         new THREE.Mesh(
           new THREE.SphereGeometry(R, 96, 64),
-          new THREE.MeshStandardMaterial({ color: mixc(T.bg2, cool, 0.3), roughness: 0.5, metalness: 0.2 })
+          new THREE.MeshStandardMaterial({
+            flatShading: FLAT,
+            color: mixc(T.bg2, cool, 0.3),
+            roughness: 0.5,
+            metalness: 0.2,
+          })
         )
       );
       const spin = new THREE.Group();
@@ -649,6 +676,7 @@ function build() {
           new THREE.Mesh(
             new THREE.SphereGeometry(0.15, 28, 18),
             new THREE.MeshStandardMaterial({
+              flatShading: FLAT,
               color: mixc(cool, '#ffffff', 0.35),
               roughness: 0.3,
               metalness: 0.25,
@@ -737,6 +765,7 @@ function build() {
             new RoundedBoxGeometry(w, 1, w, 4, 0.045),
             hi
               ? new THREE.MeshStandardMaterial({
+                  flatShading: FLAT,
                   color: col(T.accent),
                   roughness: 0.4,
                   metalness: 0.2,
@@ -879,6 +908,7 @@ function build() {
         return mats.glow(c || T.accent, 1.2);
       case 'screen':
         return new THREE.MeshStandardMaterial({
+          flatShading: FLAT,
           color: col(c || '#0e1116'),
           emissive: col(c ? mixc(c, '#ffffff', 0.15) : mixc('#0e1116', T.accent2, 0.35)),
           emissiveIntensity: 0.25,
@@ -1080,12 +1110,12 @@ function build() {
       mode = s.mode;
     const body = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.075, 16, 12),
-      new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05 }),
+      new THREE.MeshStandardMaterial({ flatShading: FLAT, roughness: 0.35, metalness: 0.05 }),
       N
     );
     const tip = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.042, 12, 8),
-      new THREE.MeshStandardMaterial({ color: '#f4f6fa', roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({ flatShading: FLAT, color: '#f4f6fa', roughness: 0.3 }),
       N
     );
     body.frustumCulled = tip.frustumCulled = false;
@@ -1268,6 +1298,7 @@ function build() {
       const screen = new THREE.Mesh(
         new THREE.PlaneGeometry(1.36, 2.94),
         new THREE.MeshStandardMaterial({
+          flatShading: FLAT,
           map: tex,
           emissive: '#ffffff',
           emissiveMap: tex,

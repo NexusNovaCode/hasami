@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { listStyles, listVersions, loadMedia, setStyle, touch } from './project.js';
 import { activeProvider, ask } from './providers.js';
-import { listReferences } from './reference.js';
+import { listReferences, REFERENCE_USES, setReferenceUse } from './reference.js';
 import { extractJson, fmtTime, nowIso, ROOT, readJson, readText, writeJson } from './util.js';
 
 const SYSTEM = () => readText(path.join(ROOT, 'knowledge', 'planner-prompt.md'));
@@ -52,6 +52,7 @@ function cleanPlan(p, styles) {
     beats: list(p.beats, 10, 240),
     uses: list(p.uses, 12, 120),
     needs: list(p.needs, 6, 240),
+    reference_use: REFERENCE_USES.includes(p.reference_use) ? p.reference_use : null,
   };
 }
 
@@ -88,7 +89,7 @@ export async function talk(projectDir, message, opts = {}) {
     `# Styles they can start from (current: ${meta.style})\n${styles.map((s) => `- ${s.id}: ${s.title}. ${s.summary}`).join('\n')}`,
     `# Files in the project\n${files || '(none yet: the video would be made from words alone)'}`,
     refs.length
-      ? `# Videos they love (measured)\n${refs.map((r) => `- ${r.name}: ${r.analysis.duration}s, ${r.analysis.cuts_per_minute} cuts a minute${r.analysis.words_per_minute ? `, ${r.analysis.words_per_minute} words a minute` : ''}${r.likes ? `. They like: ${r.likes}` : ''}`).join('\n')}`
+      ? `# Videos they love (measured)\n${refs.map((r) => `- ${r.name}: ${r.analysis.duration}s, ${r.analysis.cuts_per_minute} cuts a minute${r.analysis.words_per_minute ? `, ${r.analysis.words_per_minute} words a minute` : ''}${r.likes ? `. They like: ${r.likes}` : ''}. Use: ${r.use || 'not asked yet'}`).join('\n')}`
       : '',
     state.plan ? `# The plan so far\n${JSON.stringify(state.plan)}` : '',
     `# The conversation\n${history}`,
@@ -121,6 +122,10 @@ export async function talk(projectDir, message, opts = {}) {
   writeJson(path.join(projectDir, 'talk.json'), state);
 
   // Keep the project in step with the plan, as long as nothing has been made yet.
+  // How to use their references is theirs to say; once they have, every reference carries it.
+  if (plan?.reference_use && refs.some((r) => r.use !== plan.reference_use))
+    setReferenceUse(projectDir, plan.reference_use);
+
   if (plan && !listVersions(projectDir).length) {
     const asked = state.messages
       .filter((m) => m.role === 'you')

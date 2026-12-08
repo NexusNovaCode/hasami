@@ -1,7 +1,8 @@
 {
   "name": "clean-cut",
   "title": "Clean cut (no graphics)",
-  "summary": "Only the spoken cut: dead air and fillers removed, sound levelled, nothing drawn on the picture. A neutral base to build your own style on.",
+  "summary": "Only the spoken cut: dead air and fillers removed, sound levelled, nothing drawn on the picture. For when the speaker should be alone on screen, or as a neutral base for your own style.",
+  "graphics": false,
   "feeling": "",
   "format": { "width": 1920, "height": 1080, "fps": 30 },
   "cut": { "tightness": "medium", "max_pause": 0.5, "pad": 0.08 },

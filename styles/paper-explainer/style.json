@@ -1,0 +1,67 @@
+{
+  "name": "paper-explainer",
+  "title": "Paper explainer (no footage needed)",
+  "summary": "A narrated explainer in a handmade paper look: warm paper ground, matte cut-out shapes, one red accent, motion drawn on twelve drawings a second. For \"paper\", \"paper cut-out\", \"pop-up\", \"handmade\" or \"storybook\" requests.",
+  "feeling": "oh, that's how it works",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "pace": {
+    "max_still": 3,
+    "target_seconds": [
+      22,
+      40
+    ],
+    "words_per_minute": 175
+  },
+  "captions": {
+    "enabled": true,
+    "max_words": 3,
+    "size": 0.04,
+    "y": 0.165,
+    "color": "#FFFFFF",
+    "accent": "#FFD23F",
+    "outline": "#000000",
+    "pop": true,
+    "box": "#0e1015",
+    "box_alpha": 0.28
+  },
+  "scenes": {
+    "theme": {
+      "bg": "#efe6d6",
+      "bg2": "#e2d4bc",
+      "fg": "#2a2420",
+      "muted": "#6f604f",
+      "accent": "#d9452b",
+      "accent2": "#2f6f8f",
+      "hot": "#d9452b",
+      "cold": "#2f6f8f"
+    },
+    "look": {
+      "step": 12,
+      "grain": 0.7
+    }
+  },
+  "music": {
+    "gain_db": -22,
+    "duck": true,
+    "reveal_gap": 0.5,
+    "score": {
+      "bpm": 96,
+      "gain_db": -20
+    }
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak": -1.5
+  },
+  "voice": {
+    "speed": 1.08
+  },
+  "sfx": {
+    "density": 7
+  },
+  "starting_values": "These numbers are starting points for a short vertical explainer: pace, caption look, music level, sound density. Your references (hasami reference add, hasami style learn), your notes and LESSONS.md replace them."
+}

@@ -201,7 +201,14 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
   const media = await loadMedia(projectDir);
   const p = (
     await planScenes(
-      { ...ctx, media, words: narration.words, duration: narration.duration, format: ctx.style.values.format },
+      {
+        ...ctx,
+        media,
+        words: narration.words,
+        duration: narration.duration,
+        format: ctx.style.values.format,
+        spine: s.spine,
+      },
       { provider, signal: opts.signal }
     )
   ).data;
@@ -252,7 +259,15 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
   });
   let p = (
     await planScenes(
-      { ...ctx, words: narration.words, duration: narration.duration, format, current: version.scenes, notes: said },
+      {
+        ...ctx,
+        words: narration.words,
+        duration: narration.duration,
+        format,
+        current: version.scenes,
+        notes: said,
+        spine: version.spine,
+      },
       { provider, signal: opts.signal }
     )
   ).data;
@@ -276,7 +291,15 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
     p = {
       ...(
         await planScenes(
-          { ...ctx, media, words: narration.words, duration: narration.duration, format, notes: said },
+          {
+            ...ctx,
+            media,
+            words: narration.words,
+            duration: narration.duration,
+            format,
+            notes: said,
+            spine: version.spine,
+          },
           { provider, signal: opts.signal }
         )
       ).data,

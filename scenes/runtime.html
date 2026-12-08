@@ -171,7 +171,8 @@ function pill(text, sub, a, p, key, placed) {
     g.globalAlpha = q;
     rrect(x, yy, pw, ph, Math.min(ph / 2, 26 * U)); g.fillStyle = key ? T.accent : 'rgba(14,16,21,0.88)'; g.fill();
     if (!key) { g.strokeStyle = rgba(T.fg, 0.22); g.lineWidth = 1.5 * U; g.stroke(); }
-    const ink = key ? inkOn(T.accent) : T.fg;
+    // Text takes its colour from its own pill, never from the theme: a light theme's dark text would vanish on a dark pill.
+    const ink = key ? inkOn(T.accent) : '#f4f1ea';
     font(size, 800); g.fillStyle = ink; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.fillText(caps, x + padX, yy + padY + size * 0.82, W * 0.5);
     if (sub) { font(subSize, 600); g.globalAlpha = q * 0.85; g.fillText(sub, x + padX, yy + padY + size + subSize * 1.05, W * 0.5); }
@@ -187,7 +188,7 @@ function tag(text, lt) {
   const caps = String(text).toUpperCase().split('').join(String.fromCharCode(8202)), w = g.measureText(caps).width + 22 * U, h = 34 * U;
   g.globalAlpha = p * 0.92;
   rrect(W * 0.111, box.y - h - 6 * U, w, h, 6 * U); g.fillStyle = 'rgba(14,16,21,0.7)'; g.fill();
-  g.fillStyle = rgba(T.fg, 0.8); g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillStyle = 'rgba(244,241,234,0.85)'; g.textBaseline = 'middle'; g.textAlign = 'left';
   g.fillText(caps, W * 0.111 + 11 * U, box.y - h / 2 - 6 * U + 1);
   g.globalAlpha = 1;
 }
@@ -522,7 +523,32 @@ const DRAW = {
 
 window.__ready = Promise.all([window.__stageReady, ...(D.scenes || []).filter((s) => s.type === 'image' && s.src).map((s) => new Promise((res) => { const im = new Image(); im.onload = () => { images[s.src] = im; res(); }; im.onerror = res; im.src = s.url || s.src; }))]);
 
+// A style's look (window.__data.look): "step" draws motion on 12 or 8 drawings a second, like hand animation;
+// "grain" lays a paper texture over the frame (0 to 1). Both are drawn from t alone, so every render is identical.
+const LOOK = D.look || {};
+const STEP = [6, 8, 12, 15].includes(Number(LOOK.step)) ? Number(LOOK.step) : 0;
+const GRAIN = Math.max(0, Math.min(1, Number(LOOK.grain) || 0));
+let grainTiles = null;
+function paperGrain(t) {
+  if (!GRAIN) return;
+  if (!grainTiles) {
+    grainTiles = [0, 1, 2].map((k) => {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      const x = c.getContext('2d'), im = x.createImageData(256, 256);
+      let a = 9301 + k * 49297;
+      for (let i = 0; i < im.data.length; i += 4) { a = (a * 1103515245 + 12345) & 0x7fffffff; const v = 200 + ((a >> 8) % 56); im.data[i] = v; im.data[i + 1] = v - 4; im.data[i + 2] = v - 12; im.data[i + 3] = 255; }
+      x.putImageData(im, 0, 0);
+      return c;
+    });
+  }
+  // On stepped looks the texture changes with each drawing, so it "boils" like paper photographed frame by frame.
+  const tile = grainTiles[STEP ? Math.floor(t * STEP) % 3 : 0];
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.55 * GRAIN;
+  g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(0, 0, W, H); g.restore();
+}
+
 window.__seek = (t) => {
+  if (STEP) t = Math.floor(t * STEP + 1e-6) / STEP;
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalAlpha = 1;
   const shot = stage ? stage.render(t, g) : (background(t), null);
@@ -561,6 +587,7 @@ window.__seek = (t) => {
     g.globalAlpha = before;
     g.restore();
   }
+  paperGrain(t);
   if (D.logo && images.__logo) { const im = images.__logo, lw = 120 * U, lh = (lw * im.height) / im.width; g.globalAlpha = 0.9; g.drawImage(im, W - box.x - lw, H * 0.045, lw, lh); g.globalAlpha = 1; }
 };
 if (D.logo) window.__ready = Promise.all([window.__ready, new Promise((res) => { const im = new Image(); im.onload = () => { images.__logo = im; res(); }; im.onerror = res; im.src = D.logo; })]);

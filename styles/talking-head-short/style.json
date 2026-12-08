@@ -1,7 +1,7 @@
 {
   "name": "talking-head-short",
   "title": "Talking-head short",
-  "summary": "Calm, clear vertical short from a person talking to camera. Captions always on, pauses trimmed, a few punch-ins.",
+  "summary": "A person talking to camera, cut into a story: retakes, fillers and dead air out, punch-ins on each point, captions, and animated graphics (numbers, labelled objects, steps) over the speaker when there is nothing to show. For talking heads, podcast clips, tips and stories.",
   "feeling": "oh, that's how it works",
   "format": { "width": 1080, "height": 1920, "fps": 30 },
   "cut": { "tightness": "medium", "max_pause": 0.45, "pad": 0.07 },

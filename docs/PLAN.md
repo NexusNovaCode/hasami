@@ -35,6 +35,7 @@ Times are seconds. `in` and `out` are times in a source file. `at` and `dur` are
 | `clips[].fit` | `cover` fills the frame (default). `blur` shows the whole source over a blurred copy of itself. |
 | `clips[].volume` | A gain multiplier for that clip's sound. |
 | `overlays` | Pictures or video laid over the cut. `layout`: `full`, `top`, `bottom` (half the frame) or `pip` (a small window, top right). Stills drift slowly. Overlay sound is not used. |
+| `graphics` | Animated scenes from the scene kit laid over the cut: `{ "at", "dur", "layout": "top" \| "bottom" \| "full", "scene": { "type": "number", ... } }`. Each is drawn at the size of the half or whole frame it covers and becomes an overlay. Turned off by a style with `"graphics": false`. |
 | `titles` | Short text. `pos`: `top`, `center` or `bottom`. |
 | `captions.emphasis` | Words that take the accent colour. |
 | `captions.replace` | Fixes for misheard words, applied wherever the word is shown. |

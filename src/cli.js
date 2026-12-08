@@ -7,7 +7,7 @@ import { check, newestRender } from './check.js';
 import { getConfig, maskSecret, setConfig, setSecret } from './config.js';
 import { exportEdl } from './edl.js';
 import { ffmpeg, ffmpegPath, ffmpegVersion } from './ffmpeg.js';
-import { firstCut, hear, learnStyle, rerender, revise } from './pipeline.js';
+import { context, finish, firstCut, hear, learnStyle, rerender, revise } from './pipeline.js';
 import { phrases, snapToWords, validateEdit } from './plan.js';
 import {
   addNote,
@@ -252,38 +252,40 @@ async function cmdApply(rest, flags) {
   const file = rest[0];
   if (!file) throw new Error('Usage: hasami apply <plan.json> [--final]');
   const input = readJson(path.resolve(file));
-  const media = await loadMedia(dir);
-  const transcripts = loadTranscripts(dir, media);
-  const style = loadStyle(dir).values;
-  const first = validateEdit(input.edit || input, media, style);
-  const errors = first.findings.filter((f) => f.level === 'error');
-  if (errors.length) {
+  const emit = printer(flags.json);
+  // The same path as the app: graphics drawn, mattes made, snapped to words, rendered, checked.
+  const ctx = await context(dir, emit);
+  let res;
+  try {
+    res = await finish(
+      dir,
+      input.edit || input,
+      ctx,
+      { by: flags.by || 'agent', kind: 'applied', say: input.say || '' },
+      emit,
+      {
+        final: Boolean(flags.final),
+        render: flags.render !== false,
+      }
+    );
+  } catch (err) {
+    if (!err.planErrors) throw err;
+    const errors = err.planErrors.split('\n').map((m) => ({ level: 'error', message: m.replace(/^- /, '') }));
     if (flags.json) console.log(JSON.stringify({ ok: false, errors }, null, 2));
     else for (const e of errors) console.log(c.red('✗ ') + e.message);
     process.exitCode = 2;
     return;
   }
-  snapToWords(first.edit, transcripts, style.cut.pad);
-  const edit = validateEdit(first.edit, media, style).edit;
-  const v = newVersion(dir, edit, { by: flags.by || 'agent', kind: 'applied', say: input.say || '' });
-  const emit = printer(flags.json);
-  emit({ state: 'done', text: `${v.id}: ${edit.clips.length} clips, ${edit.duration.toFixed(1)} s` });
-  let result = null;
-  if (flags.render !== false) {
-    await render(
-      edit,
-      { projectDir: dir, sources: media, transcripts, style, outDir: v.dir, draft: !flags.final },
-      { onProgress: (p) => emit({ step: 'render', state: 'working', progress: p }) }
-    );
-    emit({ state: 'done', text: `Rendered ${path.join(v.dir, flags.final ? 'final.mp4' : 'draft.mp4')}` });
-  }
-  result = await check(edit, { style, transcripts, sources: media }, v.dir);
+  const v = path.join(dir, 'versions', res.version);
+  const result =
+    res.check ||
+    (await check(res.edit, { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media }, v));
   if (flags.json)
     console.log(
-      JSON.stringify({ ok: true, version: v.id, dir: v.dir, warnings: first.findings, check: result }, null, 2)
+      JSON.stringify({ ok: true, version: res.version, dir: v, warnings: res.findings, check: result }, null, 2)
     );
   else {
-    for (const f of first.findings) console.log(c.yellow('! ') + f.message);
+    for (const f of res.findings.filter((x) => x.level !== 'error')) console.log(c.yellow('! ') + f.message);
     printFindings(result);
   }
 }
@@ -367,7 +369,7 @@ Make a video
 
 Your taste
   hasami styles               list starter styles and your own
-  hasami reference add <file or link> [--likes "what you like about it"]
+  hasami reference add <file or link> [--likes "what you like about it"] [--use match|inspire]
   hasami style learn          write this project's style from its references
   hasami style save <name> [--lock]   keep the style for the next project
   hasami auto <video> --style <name> [--out file.mp4]   one command, footage to finished video
@@ -685,9 +687,14 @@ export async function main(argv) {
       const dir = resolveProject(flags.project);
       const sub = rest.shift();
       if (sub === 'add') {
-        if (!rest[0]) throw new Error('Usage: hasami reference add <file or link> [--likes "…"]');
+        if (!rest[0]) throw new Error('Usage: hasami reference add <file or link> [--likes "…"] [--use match|inspire]');
+        if (flags.use !== undefined && !['match', 'inspire'].includes(flags.use))
+          throw new Error('--use is "match" (follow it closely) or "inspire" (take what you like).');
         console.log(c.cyan('… ') + 'Measuring the reference (cut rate, pace, loudness)');
-        const ref = await addReference(dir, rest[0], { likes: typeof flags.likes === 'string' ? flags.likes : '' });
+        const ref = await addReference(dir, rest[0], {
+          likes: typeof flags.likes === 'string' ? flags.likes : '',
+          use: flags.use || null,
+        });
         if (flags.json) return console.log(JSON.stringify(ref, null, 2));
         const a = ref.analysis;
         console.log(

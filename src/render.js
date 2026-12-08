@@ -1,7 +1,7 @@
 // Turn an edit plan into one ffmpeg run: cut, frame, overlay, caption, mix, level.
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildAss } from './captions.js';
+import { buildAss, buildBackdropAss } from './captions.js';
 import { ffmpeg, ffmpegVersion } from './ffmpeg.js';
 import { buildCaptions, outputWords } from './plan.js';
 import { ensureDir } from './util.js';
@@ -22,10 +22,14 @@ function cropExpr(W, H, fx, fy) {
   return `crop=${W}:${H}:x='min(max(${f(fx)}*in_w-${W / 2}\\,0)\\,in_w-${W})':y='min(max(${f(fy)}*in_h-${H / 2}\\,0)\\,in_h-${H})'`;
 }
 
-function clipVideo(i, clip, src, W, H, fps) {
+/**
+ * One clip's picture, framed for the output. The same chain frames a clip's matte (`input`, `label`, `pix`), so the
+ * cut-out follows every trim, zoom and crop of the footage exactly.
+ */
+function clipVideo(i, clip, src, W, H, fps, { input = `${i}:v`, label = `v${i}`, pix = 'yuv420p' } = {}) {
   const dur = clip.t1 - clip.t0;
-  const pre = `[${i}:v]fps=${fps},setpts=PTS-STARTPTS`;
-  const post = `setsar=1,format=yuv420p,trim=0:${f(dur)},setpts=PTS-STARTPTS[v${i}]`;
+  const pre = `[${input}]fps=${fps},setpts=PTS-STARTPTS`;
+  const post = `setsar=1,format=${pix},trim=0:${f(dur)},setpts=PTS-STARTPTS[${label}]`;
   if (clip.fit === 'blur') {
     const fit = Math.min(W / src.width, H / src.height);
     const fw = even(src.width * fit);
@@ -84,9 +88,9 @@ export function buildRender(edit, ctx) {
   graph.push(`${edit.clips.map((_, i) => `[v${i}]`).join('')}concat=n=${n}:v=1:a=0[vcat]`);
   ag.push(`${edit.clips.map((_, i) => `[a${i}]`).join('')}concat=n=${n}:v=0:a=1[acat]`);
 
-  let v = 'vcat';
   let next = n;
-  edit.overlays.forEach((o, k) => {
+  /** Lay overlay k on top of the picture `base`; returns the new picture's label. */
+  const addOverlay = (o, k, base) => {
     const src = ctx.sources[o.src];
     const idx = next++;
     if (src.kind === 'image')
@@ -119,10 +123,57 @@ export function buildRender(edit, ctx) {
         `fade=t=in:st=0:d=${f(fade)}:alpha=1,fade=t=out:st=${f(o.dur - fade)}:d=${f(fade)}:alpha=1,setpts=PTS+${f(o.at)}/TB[ov${k}]`
     );
     graph.push(
-      `[${v}][ov${k}]overlay=${pos}:enable='between(t,${f(o.at)},${f(o.at + o.dur)})':eof_action=pass[vo${k}]`
+      `[${base}][ov${k}]overlay=${pos}:enable='between(t,${f(o.at)},${f(o.at + o.dur)})':eof_action=pass[vo${k}]`
     );
-    v = `vo${k}`;
-  });
+    return `vo${k}`;
+  };
+
+  // Layers that need the speaker cut out: a blurred background, pictures and big words behind them. They exist only
+  // when every video in the cut has a matte (ctx.mattes, by media name); without one nothing is put behind anyone.
+  const behind = edit.overlays.map((o, k) => [o, k]).filter(([o]) => o.depth === 'behind');
+  const front = edit.overlays.map((o, k) => [o, k]).filter(([o]) => o.depth !== 'behind');
+  const wantsLayers = edit.backdrop.length > 0 || edit.background.blur > 0 || behind.length > 0;
+  const layered =
+    wantsLayers &&
+    edit.clips.every((c) => ctx.sources[c.src].kind !== 'video' || c.fit === 'blur' || ctx.mattes?.[c.src]);
+  let v = 'vcat';
+  let backdropName = null;
+  if (layered) {
+    edit.clips.forEach((clip, i) => {
+      const src = ctx.sources[clip.src];
+      const dur = clip.t1 - clip.t0;
+      if (src.kind === 'video' && clip.fit !== 'blur') {
+        const idx = next++;
+        inputs.push('-ss', f(clip.in), '-t', f(dur + 0.25), '-i', ctx.mattes[clip.src]);
+        graph.push(clipVideo(i, clip, src, W, H, fps, { input: `${idx}:v`, label: `m${i}`, pix: 'gray' }));
+      } else {
+        // A picture or a letterboxed clip has no speaker to cut out: everything stays background.
+        graph.push(`color=c=black:s=${W}x${H}:r=${fps}:d=${f(dur)},format=gray[m${i}]`);
+      }
+    });
+    graph.push(`${edit.clips.map((_, i) => `[m${i}]`).join('')}concat=n=${n}:v=1:a=0[mcat]`);
+    graph.push('[vcat]split=2[bgsrc][fgsrc]');
+    let bg = 'bgsrc';
+    if (edit.background.blur > 0) {
+      const r = Math.max(1, Math.round(edit.background.blur * 14 * (W / 1080)));
+      graph.push(`[bgsrc]boxblur=${r}:2[bgblur]`);
+      bg = 'bgblur';
+    }
+    for (const [o, k] of behind) bg = addOverlay(o, k, bg);
+    if (edit.backdrop.length) {
+      backdropName = 'backdrop.ass';
+      fs.writeFileSync(
+        path.join(ensureDir(ctx.outDir), backdropName),
+        buildBackdropAss({ width: W, height: H, items: edit.backdrop, style: ctx.style })
+      );
+      graph.push(`[${bg}]ass=${backdropName}[bgtext]`);
+      bg = 'bgtext';
+    }
+    graph.push('[fgsrc][mcat]alphamerge[subject]');
+    graph.push(`[${bg}][subject]overlay=format=auto,format=yuv420p[vlayers]`);
+    v = 'vlayers';
+  }
+  for (const [o, k] of layered ? front : edit.overlays.map((o, k) => [o, k])) v = addOverlay(o, k, v);
 
   // Captions and titles.
   const words = outputWords(edit, ctx.transcripts || {});
@@ -201,6 +252,9 @@ export function buildRender(edit, ctx) {
     width: W,
     height: H,
     assName,
+    backdropName,
+    layered,
+    wantsLayers,
   };
 }
 
@@ -209,7 +263,7 @@ export async function render(edit, ctx, opts = {}) {
   ensureDir(ctx.outDir);
   const built = buildRender(edit, ctx);
   const ver = await ffmpegVersion();
-  if (built.assName && !ver.ass)
+  if ((built.assName || built.backdropName) && !ver.ass)
     throw new Error('This ffmpeg build has no subtitle support (libass). Install a full build, or turn captions off.');
   const au = ctx.style.audio;
   const target = `I=${f(au.target_lufs)}:TP=${f(au.true_peak)}:LRA=11`;

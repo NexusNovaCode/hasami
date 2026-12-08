@@ -77,6 +77,8 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
     clips: [],
     overlays: [],
     titles: [],
+    backdrop: [],
+    background: { blur: 0 },
     sfx: [],
     voice: null,
     captions: {
@@ -167,6 +169,7 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
       layout: ['full', 'top', 'bottom', 'pip'].includes(o.layout) ? o.layout : 'full',
       focus: [clamp(num(o.focus?.[0], 0.5), 0, 1), clamp(num(o.focus?.[1], 0.5), 0, 1)],
       hideCaptions: Boolean(o.hide_captions ?? o.hideCaptions),
+      ...(o.depth === 'behind' ? { depth: 'behind' } : {}),
       ...(o.note ? { note: String(o.note).slice(0, 300) } : {}),
     });
   });
@@ -185,6 +188,27 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
       pos: ['top', 'center', 'bottom'].includes(ti.pos) ? ti.pos : 'top',
     });
   });
+
+  // Big words behind the speaker (they need a matte; without one the render leaves them out and says so).
+  (Array.isArray(input?.backdrop) ? input.backdrop : []).slice(0, 40).forEach((b, i) => {
+    const text = String(b?.text || '').trim();
+    if (!text) return;
+    if (text.split(/\s+/).length > 3)
+      add(
+        'warn',
+        'backdrop_long',
+        `backdrop ${i + 1}: "${text}" is more than three words; a backdrop word is one key word.`
+      );
+    const at = clamp(num(b.at, 0), 0, Math.max(0, total - 0.4));
+    edit.backdrop.push({
+      text: text.split(/\s+/).slice(0, 3).join(' ').slice(0, 40),
+      at: round(at),
+      dur: round(clamp(num(b.dur, 1.6), 0.4, total - at)),
+      ...(/^#[0-9a-f]{6}$/i.test(b.color || '') ? { color: b.color } : {}),
+      ...(Number.isFinite(Number(b.y)) ? { y: clamp(Number(b.y), 0.05, 0.6) } : {}),
+    });
+  });
+  edit.background = { blur: clamp(num(input?.background?.blur, 0), 0, 1) };
 
   (Array.isArray(input?.sfx) ? input.sfx : []).forEach((s, i) => {
     const src = sources[s?.src];

@@ -1,7 +1,7 @@
 {
   "name": "punchy-short",
   "title": "Punchy short",
-  "summary": "Fast vertical short. Tight cuts, big upper-case captions two words at a time, a punch-in on almost every point.",
+  "summary": "Fast vertical short from footage. Tight cuts, big upper-case captions two words at a time, a punch-in or a graphic on almost every point. For news, one tip, one fact, hype.",
   "feeling": "I'm ahead of everyone",
   "format": { "width": 1080, "height": 1920, "fps": 30 },
   "cut": { "tightness": "tight", "max_pause": 0.28, "pad": 0.05 },

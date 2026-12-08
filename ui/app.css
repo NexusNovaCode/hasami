@@ -3134,3 +3134,10 @@ body {
     display: none !important;
   }
 }
+
+/* A remove button waiting for its second click: clearly red, so the next click is a decision. */
+.ib.x.armed {
+  color: #fff;
+  background: var(--shu, #c81e30);
+  opacity: 1;
+}

@@ -244,6 +244,7 @@ export async function renderScenes(scenes, ctx, opts = {}) {
     // How many times each frame is exposed: more is a smoother blur. A draft needs fewer.
     samples: ctx.draft ? 5 : 12,
     flat: st.scenes?.flat === true,
+    look: st.scenes?.look || {},
     theme: st.scenes?.theme || {},
     // Keep clear of the caption band when captions are on.
     safe: st.scenes?.safe || safeArea(ctx.format, st.captions),
