@@ -60,7 +60,7 @@ We have less first-hand experience here than with the sources above, so this is 
 
 ## Sound effects and music
 
-**Built in, nothing to download.** Videos made from words get sound design on their own. Hasami makes a small kit of sounds from arithmetic (two whooshes, a swish, a pop, a tick, a riser, a low hit, a chime), so there is no file to license and no service to call. A second part decides where they go: a scene change gets a whoosh whose peak lands on the cut, an object arriving gets the long one, each bar or list item gets a pop on its moment, a label gets a tick, the opening gets the low hit and the payoff the chime. When two events collide the stronger one wins, and no ten seconds gets crowded. They sit well under the voice.
+**Built in, nothing to download.** Videos made from words get sound design on their own. The whooshes, swishes, pops and ticks are recorded-quality sounds from [earshot](https://github.com/Leonxlnx/earshot) (made by code, MIT, in `sounds/`), and each video draws its own variant so two videos do not sound the same. The riser, the low hit and the chime are made from arithmetic. There is no service to call. A second part decides where they go: a scene change gets a whoosh whose peak lands on the cut, an object arriving gets the long one, each bar or list item gets a pop on its moment, a label gets a tick, the opening gets the low hit and the payoff the chime. When two events collide the stronger one wins, and no ten seconds gets crowded. They sit well under the voice.
 
 Change it with a note: "no sound effects", "quieter effects", "fewer whooshes". In `style.json` that is `"sfx": { "enabled": false }`, `"gain_db": -4` or `"density": 5`.
 
@@ -75,7 +75,9 @@ Change it with a note: "no sound effects", "quieter effects", "fewer whooshes". 
 | [YouTube Audio Library](https://studio.youtube.com) | Music and effects, inside YouTube Studio | Free for YouTube videos; some tracks need credit. |
 | [earshot](https://github.com/Leonxlnx/earshot) | Sounds made by code, like the built-in kit but many more | MIT. Your AI can render the ones you want into the project. |
 
-**Music.** For videos made from words, Hasami makes a simple score of its own. For anything better, add a file named `music.mp3` (or `bed`, `track`, `song`) and it is laid under the voice and ducked. The sources above have music too; AI music tools work the same way: your AI saves the file into the project.
+**Music.** Hasami ships four music beds (warm, upbeat, calm piano, dark ambience), all CC0 from Freesound (`music/CREDITS.md`). When a video has no music of its own, it picks the bed that fits the style's mood and is not the one your last two videos used, and lays it about 10 dB under the voice. If none fits, videos made from words get a simple score of their own. For anything better, add a file named `music.mp3` (or `bed`, `track`, `song`) and it is laid under the voice and ducked. The sources above have music too; AI music tools work the same way: your AI saves the file into the project.
+
+**Your AI can choose it.** If you did not give music and the video needs it, your agent does not have to ask: it can find a track that fits the video's mood, tempo and length in a library whose licence allows it (the table above), save it as `music.mp3`, and write where it came from and its licence in the project's chat. It picks a different track from your recent videos (knowledge/AUTHENTIC.md). If you want to choose yourself, say so once and it becomes a lesson.
 
 ## When something better comes out
 

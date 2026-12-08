@@ -95,6 +95,16 @@ const ENGINES = [
     extra: 'GOOGLE_TTS_VOICE and GOOGLE_TTS_LANG pick the voice.',
   },
   {
+    id: 'gemini',
+    name: 'Gemini voices (Google AI Studio)',
+    quality: 'natural',
+    cost: 'A small free daily allowance, then paid per use. Your key.',
+    key: 'GEMINI_API_KEY',
+    where: 'aistudio.google.com: create an API key',
+    extra:
+      'GEMINI_TTS_VOICE picks one of its 30 voices (Charon, Schedar, Autonoe, Aoede, ...), GEMINI_TTS_STYLE a tone note ("bright and quick, like telling a friend"), GEMINI_TTS_MODEL the model. Chosen only when you pick it: "hasami voice use gemini".',
+  },
+  {
     id: 'openai',
     name: 'OpenAI voice',
     quality: 'natural',
@@ -129,6 +139,7 @@ export function voiceStatus() {
   const cfg = getConfig().voice || {};
   const isReady = (e) => (e.key ? Boolean(getSecret(e.key)) : e.ready());
   // Without a choice: a voice service you set up on purpose, then the free local voice, then the built-in one.
+  // Gemini is never picked on its own: a Gemini key is often there for chat, not for a voice.
   const order = ['elevenlabs', 'fish', 'google', 'local', 'openai', 'system'];
   const pick =
     ENGINES.find((e) => e.id === cfg.engine && isReady(e)) ||
@@ -226,6 +237,43 @@ async function localVoice(pieces, dir, status) {
     );
 }
 
+/** The first base64 audio payload anywhere in a JSON reply, with its type. */
+function findAudio(node) {
+  if (Array.isArray(node)) {
+    for (const v of node) {
+      const f = findAudio(v);
+      if (f) return f;
+    }
+  } else if (node && typeof node === 'object') {
+    const mime = String(node.mime_type || node.mimeType || node.type || '');
+    if (typeof node.data === 'string' && (/audio/.test(mime) || node.data.length > 2000))
+      return { data: node.data, mime };
+    for (const v of Object.values(node)) {
+      const f = findAudio(v);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+/** A mono 16-bit WAV around raw PCM samples. */
+function wavFromPcm(pcm, rate) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + pcm.length, 4);
+  h.write('WAVEfmt ', 8);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20);
+  h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
 async function apiVoice(kind, text, out, status) {
   let res;
   if (kind === 'elevenlabs') {
@@ -246,6 +294,29 @@ async function apiVoice(kind, text, out, status) {
       },
       body: JSON.stringify({ text, format: 'mp3', ...(ref ? { reference_id: ref } : {}) }),
     });
+  } else if (kind === 'gemini') {
+    // The request Studio-Core uses (tested there): the text, a tone note beside it, one fixed voice.
+    const part = { type: 'text', text };
+    const style = process.env.GEMINI_TTS_STYLE || '';
+    if (style) part.annotations = [{ type: 'speech_metadata', style }];
+    res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: { 'x-goog-api-key': getSecret('GEMINI_API_KEY'), 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts',
+        input: [{ type: 'user_input', content: [part] }],
+        response_format: { type: 'audio' },
+        generation_config: { speech_config: [{ voice: process.env.GEMINI_TTS_VOICE || status.name || 'Charon' }] },
+      }),
+    });
+    if (res.ok) {
+      const found = findAudio(await res.json());
+      if (!found) throw new Error('The Gemini voice answered without audio.');
+      const raw = Buffer.from(found.data, 'base64');
+      // Raw 16-bit PCM (audio/L16 or audio/pcm) gets a WAV header so ffmpeg can read it; anything else is a file already.
+      const rate = Number(/rate=(\d+)/.exec(found.mime)?.[1]) || 24000;
+      return fs.writeFileSync(out, /l16|pcm/i.test(found.mime) ? wavFromPcm(raw, rate) : raw);
+    }
   } else if (kind === 'google') {
     const lang = process.env.GOOGLE_TTS_LANG || 'en-US';
     const name = process.env.GOOGLE_TTS_VOICE || status.name;

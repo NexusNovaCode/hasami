@@ -47,6 +47,12 @@
     "score": {
       "bpm": 96,
       "gain_db": -20
+    },
+    "bed": {
+      "moods": [
+        "warm",
+        "curious"
+      ]
     }
   },
   "audio": {

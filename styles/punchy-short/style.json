@@ -3,11 +3,49 @@
   "title": "Punchy short",
   "summary": "Fast vertical short from footage. Tight cuts, big upper-case captions two words at a time, a punch-in or a graphic on almost every point. For news, one tip, one fact, hype.",
   "feeling": "I'm ahead of everyone",
-  "format": { "width": 1080, "height": 1920, "fps": 30 },
-  "cut": { "tightness": "tight", "max_pause": 0.28, "pad": 0.05 },
-  "pace": { "max_still": 2.0, "target_seconds": [15, 45] },
-  "zoom": { "punch": 1.2 },
-  "captions": { "enabled": true, "max_words": 2, "size": 0.068, "y": 0.66, "color": "#FFFFFF", "accent": "#3DFF8B", "outline": "#000000", "outline_width": 0.005, "uppercase": true, "pop": true },
-  "music": { "gain_db": -18, "duck": true },
-  "audio": { "target_lufs": -14, "true_peak": -1.5 }
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "cut": {
+    "tightness": "tight",
+    "max_pause": 0.28,
+    "pad": 0.05
+  },
+  "pace": {
+    "max_still": 2.0,
+    "target_seconds": [
+      15,
+      45
+    ]
+  },
+  "zoom": {
+    "punch": 1.2
+  },
+  "captions": {
+    "enabled": true,
+    "max_words": 2,
+    "size": 0.068,
+    "y": 0.66,
+    "color": "#FFFFFF",
+    "accent": "#3DFF8B",
+    "outline": "#000000",
+    "outline_width": 0.005,
+    "uppercase": true,
+    "pop": true
+  },
+  "music": {
+    "gain_db": -18,
+    "duck": true,
+    "bed": {
+      "moods": [
+        "upbeat"
+      ]
+    }
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak": -1.5
+  }
 }

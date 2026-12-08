@@ -115,3 +115,43 @@ test('each video takes its own colours, readable on dark, unless the style is lo
   fs.writeFileSync(file, JSON.stringify({ locked: '2026-12-08' }));
   assert.equal(applyPalette(dir, { accent: '#ff0000' }), false);
 });
+
+test('a music bed fits the style, rotates away from recent videos, and never replaces their own music', async () => {
+  const { pickBed, addBed } = await import('../src/music.js');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const st = { music: { bed: { moods: ['warm'] } } };
+  const first = pickBed(st, [], 'p');
+  assert.ok(first?.file);
+  assert.notEqual(pickBed(st, [{ music: first.file }], 'p').file, first.file);
+  assert.equal(pickBed({ music: {} }, [], 'p'), null);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-bed-'));
+  fs.writeFileSync(path.join(dir, 'project.json'), '{}');
+  fs.mkdirSync(path.join(dir, 'media'));
+  fs.writeFileSync(path.join(dir, 'media', 'music.mp3'), 'mine');
+  assert.equal(addBed(dir, st, []), null);
+  fs.rmSync(path.join(dir, 'media', 'music.mp3'));
+  const name = addBed(dir, st, []);
+  assert.ok(name && fs.existsSync(path.join(dir, 'media', name)));
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8')).music_bed);
+});
+
+test('shipped sound effects: each project draws its own variant, and the file lands in media', async () => {
+  const { recorded, writeKit, placeSfx } = await import('../src/sfx.js');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  assert.equal(recorded('whoosh', null), null);
+  assert.equal(recorded('thud', 1), null);
+  const a = recorded('whoosh', 0);
+  const b = recorded('whoosh', 1);
+  assert.ok(a && b && a.file !== b.file && fs.existsSync(a.path));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-sfx-'));
+  writeKit(dir, ['whoosh', 'thud'], 0);
+  assert.equal(fs.readFileSync(path.join(dir, 'sfx-whoosh.wav')).length, fs.statSync(a.path).size);
+  assert.ok(fs.existsSync(path.join(dir, 'sfx-thud.wav')));
+  const [cue] = placeSfx([{ at: 5, kind: 'cut' }], { variant: 0 });
+  assert.equal(cue.name, 'whoosh');
+  assert.equal(cue.at, Math.round((5 - a.anchor) * 1000) / 1000);
+});

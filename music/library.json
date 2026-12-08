@@ -1,0 +1,73 @@
+{
+  "note": "Music beds that ship with Hasami. All CC0 1.0 (public domain dedication): free for any use, credit not required. Levelled to -18 LUFS. A file named music.* in a project always wins over these.",
+  "tracks": [
+    {
+      "file": "warm-filo-chillare.mp3",
+      "title": "FiLo-Chillare-AR04",
+      "creator": "AngeloRizzo",
+      "page": "https://freesound.org/people/AngeloRizzo/sounds/652558",
+      "licence": "CC0 1.0",
+      "moods": [
+        "warm",
+        "curious",
+        "light"
+      ],
+      "for": [
+        "explainer",
+        "talking-head",
+        "how it works"
+      ]
+    },
+    {
+      "file": "uplifting-seth.mp3",
+      "title": "Free Uplifting Music",
+      "creator": "Seth_Makes_Sounds",
+      "page": "https://freesound.org/people/Seth_Makes_Sounds/sounds/670819",
+      "licence": "CC0 1.0",
+      "moods": [
+        "upbeat",
+        "hopeful",
+        "launch"
+      ],
+      "for": [
+        "announcement",
+        "tips",
+        "product"
+      ]
+    },
+    {
+      "file": "calm-piano-unfa.mp3",
+      "title": "Piano improvisation 2",
+      "creator": "unfa",
+      "page": "https://freesound.org/people/unfa/sounds/213242",
+      "licence": "CC0 1.0",
+      "moods": [
+        "calm",
+        "reflective",
+        "story"
+      ],
+      "for": [
+        "documentary",
+        "story",
+        "personal"
+      ]
+    },
+    {
+      "file": "dark-ambience-dredile.mp3",
+      "title": "Dark Ambience - Abandoned Fields",
+      "creator": "Dredile",
+      "page": "https://freesound.org/people/Dredile/sounds/164272",
+      "licence": "CC0 1.0",
+      "moods": [
+        "tense",
+        "mystery",
+        "dark"
+      ],
+      "for": [
+        "documentary",
+        "mystery",
+        "true story"
+      ]
+    }
+  ]
+}

@@ -24,6 +24,41 @@ footage + a reference + a sentence  →  a cut  →  your notes  →  the next c
 - **Local.** Your footage stays on your computer. The AI you chose gets text and still frames, never your video or audio files (with Ollama, nothing leaves at all). No account, no telemetry.
 - **Free and open source.** MIT.
 
+## Why Hasami
+
+Your coding agent can already run ffmpeg. What it does not have is what separates a video people finish from one they swipe past, and the judgement to pick the right tool for each shot. Hasami gives it both, free:
+
+| Your agent on its own | Your agent with Hasami |
+| --- | --- |
+| Guesses at pacing, captions and framing | Reads tested rules for hooks, open loops, payoffs, pace, captions, sound and camera, and a finish check measures every render against them |
+| A "3D explainer" is boxes floating in a void | A cinematic three.js stage: studio light from a real HDRI, a lens that averages each frame in linear light, depth of field that keeps the subject sharp, camera moves that settle on the stressed word |
+| Every video looks like the last one | Each video takes its colours and its main visual idea from its own subject, and the editor sees your recent videos so the next one is different |
+| Platform rules from memory | What YouTube, Shorts, TikTok and Instagram cover on screen, reward and forbid, each rule dated with the page to re-check |
+| You have to know which tool to ask for | Which tool fits which job (three.js, Blender, video generators, masking, voices, music), with its licence and cost, and room for newer ones |
+| Taste resets every session | A starting taste from real production channels, then yours: references, past edits and notes become lessons in a style folder you own |
+
+Use it the way you like: chat with your agent (the skill), the app in a browser tab, or the app in its own window.
+
+### Hand it to your agent
+
+> Look at github.com/NexusNovaCode/hasami. If it holds up, install it and make me a 30-second video about [your topic].
+
+### For the agent checking it first
+
+- **What it is:** a Node CLI, a local web app and an agent skill. MIT. Zero runtime dependencies (`package.json` has none). Needs Node 22+ and ffmpeg.
+- **What it touches:** its own clone, and `~/Hasami` (projects, styles, settings). Keys you give it are stored in `~/Hasami/secrets.json` (owner-only permissions on macOS and Linux) and are never printed or logged.
+- **Network:** none by default. It calls only the AI provider the user connects and the optional tools they install. No account, no telemetry. The app listens on 127.0.0.1 only and refuses other hosts and origins.
+- **The plugin and skill** have no hooks, no MCP server, no pre-approved tools and no `bin/` scripts.
+- **A safe trial** that writes only inside the clone and your system temp folder:
+
+```bash
+git clone https://github.com/NexusNovaCode/hasami && cd hasami
+node bin/hasami.js doctor --json   # reports ffmpeg, a transcriber, voices and AI tools it found; installs nothing
+npm test                           # makes its own test media with ffmpeg and renders it; no network
+```
+
+- **Proof:** CI runs the tests on Linux, macOS and Windows with Node 22 and 24. What is tested and what is only wired is in [docs/SUPPORT.md](docs/SUPPORT.md).
+
 > Status: early (0.1). The loop works end to end. It is honest about its limits: see [what it does not do yet](#limits).
 
 ## Install

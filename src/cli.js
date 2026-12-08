@@ -8,7 +8,7 @@ import { getConfig, maskSecret, setConfig, setSecret } from './config.js';
 import { exportEdl } from './edl.js';
 import { ffmpeg, ffmpegPath, ffmpegVersion } from './ffmpeg.js';
 import { context, finish, firstCut, hear, learnStyle, rerender, revise } from './pipeline.js';
-import { phrases, snapToWords, validateEdit } from './plan.js';
+import { phrases } from './plan.js';
 import {
   addNote,
   createProject,
@@ -21,7 +21,6 @@ import {
   loadStyle,
   loadTranscripts,
   loadVersion,
-  newVersion,
   resolveProject,
   SHAPES,
   saveStyleAs,
@@ -30,7 +29,6 @@ import {
 } from './project.js';
 import { activeProvider, detectProviders, PROVIDERS, testProvider } from './providers.js';
 import { addReference, contactSheet, listReferences } from './reference.js';
-import { render } from './render.js';
 import { renderPage } from './scenes.js';
 import { transcriberStatus } from './transcribe.js';
 import { chooseVoice, installLocalVoice, LOCAL_MODEL, LOCAL_VOICES, speak, voiceOptions, voiceStatus } from './tts.js';
@@ -134,11 +132,17 @@ async function installShortcut() {
       '  $l.WorkingDirectory = $env:USERPROFILE',
       '  $l.WindowStyle = 7',
       '  $l.Description = "Edit video by leaving notes"',
+      '  $l.IconLocation = $env:HASAMI_ICON + ",0"',
       '  $l.Save()',
       '}',
     ].join('; ');
     const res = await run('powershell', ['-NoProfile', '-Command', ps], {
-      env: { ...process.env, HASAMI_NODE: process.execPath, HASAMI_BIN: bin },
+      env: {
+        ...process.env,
+        HASAMI_NODE: process.execPath,
+        HASAMI_BIN: bin,
+        HASAMI_ICON: path.join(ROOT, 'assets', 'hasami.ico'),
+      },
     });
     if (res.code !== 0) throw new Error(`Could not make the shortcut: ${res.err.trim().split(/\r?\n/).pop()}`);
     console.log('Hasami is in your Start menu and on your desktop. Open it like any app.');
@@ -153,6 +157,7 @@ Type=Application
 Name=Hasami
 Comment=Edit video by leaving notes
 Exec="${process.execPath}" "${bin}" app
+Icon=${path.join(ROOT, 'ui', 'icon-512.png')}
 Terminal=false
 Categories=AudioVideo;Video;
 `

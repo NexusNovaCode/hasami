@@ -1,0 +1,101 @@
+{
+  "note": "Sounds made by code with earshot (https://github.com/Leonxlnx/earshot, MIT). No recorded audio. anchor = seconds from the start to the peak.",
+  "sounds": {
+    "e_whoosh_cape": {
+      "file": "e_whoosh_cape.wav",
+      "anchor": 0.351,
+      "seconds": 1.327,
+      "source": "earshot whoosh_big/cape"
+    },
+    "e_whoosh_gust": {
+      "file": "e_whoosh_gust.wav",
+      "anchor": 0.522,
+      "seconds": 1.886,
+      "source": "earshot whoosh_big/gust"
+    },
+    "e_whoosh_jet": {
+      "file": "e_whoosh_jet.wav",
+      "anchor": 0.552,
+      "seconds": 1.649,
+      "source": "earshot whoosh_big/jet"
+    },
+    "e_whoosh_thump": {
+      "file": "e_whoosh_thump.wav",
+      "anchor": 0.146,
+      "seconds": 0.915,
+      "source": "earshot whoosh_big/thump_airy"
+    },
+    "e_whoosh_crisp": {
+      "file": "e_whoosh_crisp.wav",
+      "anchor": 0.134,
+      "seconds": 1.056,
+      "source": "earshot whoosh_fast/crisp"
+    },
+    "e_whoosh_sleeve": {
+      "file": "e_whoosh_sleeve.wav",
+      "anchor": 0.155,
+      "seconds": 1.09,
+      "source": "earshot whoosh_fast/sleeve"
+    },
+    "e_whoosh_whip": {
+      "file": "e_whoosh_whip.wav",
+      "anchor": 0.114,
+      "seconds": 0.91,
+      "source": "earshot whoosh_fast/whip"
+    },
+    "e_whoosh_tight": {
+      "file": "e_whoosh_tight.wav",
+      "anchor": 0.161,
+      "seconds": 0.536,
+      "source": "earshot whoosh_fast/tight"
+    },
+    "e_swish_soft": {
+      "file": "e_swish_soft.wav",
+      "anchor": 0.101,
+      "seconds": 0.883,
+      "source": "earshot swish/soft"
+    },
+    "e_swish_bright": {
+      "file": "e_swish_bright.wav",
+      "anchor": 0.148,
+      "seconds": 0.345,
+      "source": "earshot swish/bright"
+    },
+    "e_swish_flick": {
+      "file": "e_swish_flick.wav",
+      "anchor": 0.114,
+      "seconds": 0.32,
+      "source": "earshot swish/flick"
+    },
+    "e_pop_0": {
+      "file": "e_pop_0.wav",
+      "anchor": 0.01,
+      "seconds": 0.2,
+      "source": "earshot pop/0"
+    },
+    "e_pop_2": {
+      "file": "e_pop_2.wav",
+      "anchor": 0.011,
+      "seconds": 0.25,
+      "source": "earshot pop/2"
+    },
+    "e_pop_4": {
+      "file": "e_pop_4.wav",
+      "anchor": 0.01,
+      "seconds": 0.22,
+      "source": "earshot pop/4"
+    },
+    "e_tap_soft": {
+      "file": "e_tap_soft.wav",
+      "anchor": 0.012,
+      "seconds": 0.13,
+      "source": "earshot tap/soft"
+    },
+    "e_tap_glass": {
+      "file": "e_tap_glass.wav",
+      "anchor": 0.012,
+      "seconds": 0.152,
+      "source": "earshot tap/glass"
+    }
+  }
+}

@@ -36,7 +36,13 @@
   },
   "music": {
     "gain_db": -16,
-    "duck": true
+    "duck": true,
+    "bed": {
+      "moods": [
+        "warm",
+        "upbeat"
+      ]
+    }
   },
   "audio": {
     "target_lufs": -14,

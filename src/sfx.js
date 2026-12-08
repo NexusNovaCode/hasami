@@ -4,7 +4,27 @@
 // event wins when two collide, and no stretch of the video gets crowded.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ensureDir } from './util.js';
+import { ensureDir, exists, ROOT, readJson } from './util.js';
+
+// Recorded-quality versions that ship in sounds/ (earshot, MIT, made by code). Each project draws its own variant,
+// so two videos do not share one whoosh. A sound with no match here is made by the arithmetic kit below.
+const RECORDED = {
+  whoosh: ['e_whoosh_crisp', 'e_whoosh_tight', 'e_whoosh_whip', 'e_whoosh_sleeve'],
+  whoosh_long: ['e_whoosh_cape', 'e_whoosh_gust', 'e_whoosh_jet', 'e_whoosh_thump'],
+  swish: ['e_swish_soft', 'e_swish_flick', 'e_swish_bright'],
+  pop: ['e_pop_0', 'e_pop_2', 'e_pop_4'],
+  tick: ['e_tap_soft', 'e_tap_glass'],
+};
+let bank = null;
+/** The shipped sound for a kit name and a project's variant, or null. */
+export function recorded(name, variant) {
+  if (variant === undefined || variant === null || !RECORDED[name]) return null;
+  bank ||= readJson(path.join(ROOT, 'sounds', 'sounds.json'), { sounds: {} }).sounds;
+  const id = RECORDED[name][Math.abs(Math.trunc(variant)) % RECORDED[name].length];
+  const s = bank[id];
+  const file = s && path.join(ROOT, 'sounds', s.file);
+  return s && exists(file) ? { ...s, path: file } : null;
+}
 
 const RATE = 48000;
 
@@ -167,13 +187,17 @@ function wav(samples) {
 }
 
 /** Write the sounds a plan uses into a project's media folder. Returns the file names. */
-export function writeKit(mediaDir, names = SFX_NAMES) {
+export function writeKit(mediaDir, names = SFX_NAMES, variant = null) {
   ensureDir(mediaDir);
   const out = [];
   for (const name of new Set(names)) {
     if (!KIT[name]) continue;
     const file = path.join(mediaDir, sfxFile(name));
-    if (!fs.existsSync(file)) fs.writeFileSync(file, wav(KIT[name].build(Math.round(KIT[name].seconds * RATE))));
+    const rec = recorded(name, variant);
+    if (fs.existsSync(file)) {
+      /* already made for this project */
+    } else if (rec) fs.copyFileSync(rec.path, file);
+    else fs.writeFileSync(file, wav(KIT[name].build(Math.round(KIT[name].seconds * RATE))));
     out.push(sfxFile(name));
   }
   return out;
@@ -241,7 +265,7 @@ export function eventsFromScenes(scenes, duration, reveals = [], { cuts = 'world
  * Choose the sounds: stronger events win a collision, and no 10 seconds holds more than `density` of them.
  * Returns cues for the plan: [{ src, at, gain_db, kind }]. `at` is where the file starts, so its peak lands on the event.
  */
-export function placeSfx(events, { density = 8, gain_db = 0, seed = 1 } = {}) {
+export function placeSfx(events, { density = 8, gain_db = 0, seed = 1, variant = null } = {}) {
   const r = rng(seed);
   const sorted = [...events].sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind) || a.at - b.at);
   const kept = [];
@@ -258,11 +282,12 @@ export function placeSfx(events, { density = 8, gain_db = 0, seed = 1 } = {}) {
       // Cuts alternate between the two short whooshes so the ear does not hear one sound on repeat.
       const name = e.kind === 'cut' ? (whooshes++ % 2 ? 'swish' : 'whoosh') : SOUND[e.kind];
       const k = KIT[name];
+      const sync = recorded(name, variant)?.anchor ?? k.sync;
       return {
         src: sfxFile(name),
         name,
         kind: e.kind,
-        at: Math.max(0, Math.round((e.at - k.sync) * 1000) / 1000),
+        at: Math.max(0, Math.round((e.at - sync) * 1000) / 1000),
         gain_db: Math.round((k.db + gain_db + (r() - 0.5)) * 10) / 10,
       };
     });

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { notesBlock } from './agent.js';
 import { planScenes, planScript } from './agent-create.js';
 import { probe } from './ffmpeg.js';
+import { addBed } from './music.js';
 import { appendChat, context, deepMerge, eyes, finish, learnTiming } from './pipeline.js';
 import {
   addLesson,
@@ -114,17 +115,25 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   // The narrator's pauses are the reveals: the score swells into them and a low hit marks each one.
   const musicStyle = ctx.style.values.music || {};
   const reveals = findReveals(narration.words || [], { gap: Number(musicStyle.reveal_gap) || 0.5, duration });
+  // Which of the shipped sound variants this project uses: fixed per project, different between projects.
+  const soundVariant = [...path.basename(projectDir)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 997;
   const cues =
     sfxStyle.enabled === false
       ? []
       : placeSfx(
           eventsFromScenes(clean.scenes, duration, sfxStyle.reveals === false ? [] : reveals, { cuts: sfxStyle.cuts }),
-          { density: sfxStyle.density, gain_db: Number(sfxStyle.gain_db) || 0, seed: clean.scenes.length }
+          {
+            density: sfxStyle.density,
+            gain_db: Number(sfxStyle.gain_db) || 0,
+            seed: clean.scenes.length,
+            variant: soundVariant,
+          }
         );
   if (cues.length)
     writeKit(
       path.join(projectDir, 'media'),
-      cues.map((c) => c.name)
+      cues.map((c) => c.name),
+      soundVariant
     );
   let fresh = { ...ctx, media: await loadMedia(projectDir) };
   let music = Object.keys(fresh.media).find(
@@ -133,6 +142,14 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   // No music of the person's own: a score made here, to the narration's length and pauses (a style asks for it with
   // "music": { "score": true }; a file named music.* always wins).
   let scored = null;
+  // A bed from the music that ships with Hasami, when the style asks for one (it wins over the made score).
+  if (!music) {
+    const bed = addBed(projectDir, ctx.style.values, ctx.recent);
+    if (bed) {
+      music = bed;
+      fresh = { ...ctx, media: await loadMedia(projectDir) };
+    }
+  }
   if (!music && musicStyle.score) {
     const o = typeof musicStyle.score === 'object' ? musicStyle.score : {};
     const made = makeScore({

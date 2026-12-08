@@ -7,6 +7,7 @@ import { getConfig, setConfig } from './config.js';
 import { ffmpeg as ffmpegRun } from './ffmpeg.js';
 import { drawGraphics } from './graphics.js';
 import { existingMattes, makeMatte, matteTool } from './matte.js';
+import { addBed } from './music.js';
 import { autoCut, snapToWords, validateEdit } from './plan.js';
 import {
   addLesson,
@@ -379,6 +380,8 @@ export async function firstCut(projectDir, emit = noop, opts = {}) {
     const { createFromWords } = await import('./create.js');
     return createFromWords(projectDir, emit, opts);
   }
+  // Music for footage: a bed that fits the style, unless the project has its own. The editor sees it in the media list.
+  if (addBed(projectDir, ctx.style.values, ctx.recent)) ctx = await context(projectDir, emit);
   const provider = opts.model === false ? null : await activeProvider();
   let input;
   let meta = { by: 'baseline', kind: 'first' };

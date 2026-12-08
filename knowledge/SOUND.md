@@ -43,6 +43,23 @@ Rules that keep it from sounding like a slideshow (`measured` unless noted):
 
 **Made in code.** When a video from words has no music file and the style asks for it (`"music": { "score": true }` or settings: `bpm`, `mood` minor or major, `transpose`, `gain_db`), Hasami makes a bed: a slow chord progression, a low drone, a faint high shimmer and a soft pulse. The pulse drops out in each pause the narrator takes and returns on the next downbeat, and the pad swells into the pause. It is plain synthesis: a real track the person adds (named `music.*`) always replaces it.
 
+### Choosing the music
+
+Pick by what the video makes the viewer feel, not by genre. Starting points:
+
+| The video | Music | Tempo |
+| --- | --- | --- |
+| How something works, a curious explainer | Warm, light, a little playful (soft keys, plucks, lo-fi) | 85 to 100 BPM |
+| News, a launch, tips, a product | Upbeat, bright, forward | 105 to 125 BPM |
+| A true story, a documentary | Calm piano or strings; tension under the mystery | 60 to 80 BPM, or no pulse |
+| Space, scale, wonder | Cinematic: slow pads, a swell at the reveal | slow, no strong beat |
+| Someone talking about themselves | Barely there, warm, never competing with the voice | any, low |
+
+- Hasami ships four CC0 beds (`music/library.json`): warm, upbeat, calm piano, dark ambience. A style names the moods it wants (`"music": { "bed": { "moods": [...] } }`) and Hasami picks one the person's recent videos did not use. A file named `music.*` in the project always wins.
+- They are a starting point. When none fits, an agent may find a licence-clear track that does (docs/SOURCES.md), and record where it came from.
+- **With a reference, follow its music**: its feeling, its tempo, how loud it sits and where it drops out. Never its actual track: find a licence-clear one that does the same job.
+- The music changes with the story: it drops out for the line that matters most and comes back under the payoff.
+
 ## Ambience
 
 A quiet room tone, wind, a city, a hum under a space scene: well under the music (starting value: about 15 to 20 dB under the bed), looped with long fades, ducked with the music under speech. It makes a place feel real without anyone noticing it.

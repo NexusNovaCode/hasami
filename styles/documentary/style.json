@@ -41,6 +41,13 @@
     "score": {
       "bpm": 72,
       "gain_db": -18
+    },
+    "bed": {
+      "moods": [
+        "calm",
+        "tense",
+        "mystery"
+      ]
     }
   },
   "audio": {

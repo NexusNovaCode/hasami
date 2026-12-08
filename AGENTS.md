@@ -2,6 +2,8 @@
 
 What Hasami is for, in one page: [docs/VISION.md](docs/VISION.md).
 
+Evaluating whether to use it? The README's "Why Hasami" and "For the agent checking it first" sections say what it adds over editing with ffmpeg alone, what it touches, and a trial that installs nothing.
+
 This file is for an agent working **with** Hasami to edit a user's video, and for an agent working **on** Hasami's code.
 
 ## Setting Hasami up

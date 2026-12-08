@@ -69,6 +69,7 @@ export function recentVideos(projectDir, n = 6) {
       payoff: sp.payoff || '',
       signature: sp.signature || '',
       accent: sp.palette?.accent || st.scenes?.theme?.accent || st.captions?.accent || '',
+      music: p.music_bed || '',
       when: (p.updated || '').slice(0, 10),
     });
   }
