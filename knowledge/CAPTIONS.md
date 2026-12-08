@@ -22,7 +22,7 @@ Most short video is watched muted at least part of the time, so captions are par
 ## Look and place
 
 - **Contrast first.** White or near-white words with a thin dark outline, or on a dark band (`captions.box`), so they read over any picture. Text against its background at 4.5 to 1 or better (WCAG). `craft`
-- **Inside the safe area.** On a tall frame the bottom third holds the platform's buttons, description and progress bar, and the right edge its icons. Starting value: captions either in the upper band (about 12 to 22 % from the top) or just above the bottom third (about 65 to 78 % down), 7 % or more from each side (`captions.y`). The scenes keep their subject clear of whichever band the captions use.
+- **Inside the safe area.** On a tall frame the bottom third holds the platform's buttons, description and progress bar, and the right edge its icons. Starting value: captions either in the upper band (about 12 to 22 % from the top) or just above the bottom third (about 65 to 75 % down, never lower: 75 % is the lowest line every platform leaves clear), 6 % or more from the left and 13 % from the right, where the buttons sit (`captions.y`). See PLATFORMS.md for each platform's zones. The scenes keep their subject clear of whichever band the captions use.
 - **One family, heavy weight,** large enough to read on a phone at arm's length (starting value: 4 to 5 % of the frame height).
 - **A small pop in** (a slight scale up) draws the eye to each new group; a style that wants calm turns it off (`captions.pop`).
 - **Never on a face,** never on the key part of a diagram. A designed scene that already writes its line (a typed chat, a quote card) lets the caption step aside for it.

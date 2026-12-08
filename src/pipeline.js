@@ -10,12 +10,14 @@ import { existingMattes, makeMatte, matteTool } from './matte.js';
 import { autoCut, snapToWords, validateEdit } from './plan.js';
 import {
   addLesson,
+  applyPalette,
   loadMedia,
   loadNotes,
   loadStyle,
   loadTranscripts,
   loadVersion,
   newVersion,
+  recentVideos,
   saveStyleValues,
   saveTranscript,
   touch,
@@ -57,13 +59,25 @@ export async function eyes(projectDir, ctx, version, notes = []) {
     }
     // With no reference of their own, the style's house look: frames of a finished video made in it, so a first
     // result has a bar to reach. Their references always replace it.
-    const look = path.join(projectDir, 'style', 'look.jpg');
-    if (!(ctx.references || []).length && fs.existsSync(look))
-      out.push({
-        file: look,
-        name: 'house-look.jpg',
-        what: 'Frames of a finished video made in this style: the finish to aim for (framing, how the speaker and graphics share the screen, captions, colour, pace of change). Match how it is made; never copy its words or pictures.',
-      });
+    // look.jpg is the main one; look-<kind>.jpg is the bar for one kind of subject (look-space.jpg for planets and
+    // big places).
+    const styleDir = path.join(projectDir, 'style');
+    const looks = fs.existsSync(styleDir)
+      ? fs
+          .readdirSync(styleDir)
+          .filter((n) => /^look(-[a-z0-9-]+)?\.jpg$/i.test(n))
+          .sort()
+      : [];
+    if (!(ctx.references || []).length)
+      for (const n of looks.slice(0, 2))
+        out.push({
+          file: path.join(styleDir, n),
+          name: `house-${n}`,
+          what:
+            n === 'look.jpg'
+              ? 'Frames of a finished video made in this style: the finish to aim for (framing, light, how things share the screen, captions, colour, pace of change). Match how it is made, adapted to this subject; never copy its words or pictures, and do not reuse its colours unless they fit this subject.'
+              : `Frames of a finished video in this style for a ${n.slice(5, -4)} subject: the bar when this video is that kind of subject. Match how it is made, never its words or pictures.`,
+        });
     for (const [name] of Object.entries(ctx.media)
       .filter(([, m]) => m.kind === 'image')
       .slice(0, 4))
@@ -232,9 +246,26 @@ async function mattesFor(projectDir, edit, ctx, emit, opts) {
   };
 }
 
+/** Findings found outside the check (a missing matte) go into check.json too, so every screen that shows the check shows them. */
+function addToCheck(dir, result, extra) {
+  if (!extra?.length) return result;
+  result.findings.push(...extra);
+  writeJson(path.join(dir, 'check.json'), result);
+  return result;
+}
+
 export async function finish(projectDir, input, ctx, meta, emit, opts) {
   // Graphics from the scene kit are drawn first, then laid over the cut like any other overlay.
   let drawn = [];
+  // A style that draws no graphics ("graphics": false) gets none, whatever a plan asks for.
+  if (ctx.style.values.graphics === false && input?.graphics?.length) {
+    drawn.push({
+      level: 'warn',
+      code: 'graphics_off',
+      message: 'This style draws no graphics, so the planned ones were left out.',
+    });
+    input = { ...input, graphics: [] };
+  }
   if (Array.isArray(input?.graphics) && input.graphics.length) {
     emit({
       step: 'graphics',
@@ -310,6 +341,7 @@ export async function finish(projectDir, input, ctx, meta, emit, opts) {
     { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media },
     v.dir
   );
+  addToCheck(v.dir, result, layers.findings);
   const errs = result.findings.filter((f) => f.level === 'error').length;
   const warns = result.findings.filter((f) => f.level === 'warn').length;
   emit({
@@ -327,13 +359,22 @@ export async function context(projectDir, emit) {
   const style = loadStyle(projectDir);
   const meta = readJson(path.join(projectDir, 'project.json'));
   const references = listReferences(projectDir);
-  return { media, transcripts, style, brief: meta.brief || '', references };
+  const videos = Object.keys(media).filter((n) => media[n].kind === 'video');
+  return {
+    media,
+    transcripts,
+    style,
+    brief: meta.brief || '',
+    references,
+    recent: recentVideos(projectDir),
+    mattes: existingMattes(projectDir, videos),
+  };
 }
 
 /** Make the first cut (or a fresh one). opts: brief, model (false to skip the AI), final, render, signal */
 export async function firstCut(projectDir, emit = noop, opts = {}) {
   if (opts.brief !== undefined) touch(projectDir, { brief: opts.brief });
-  const ctx = await context(projectDir, emit);
+  let ctx = await context(projectDir, emit);
   if (!Object.values(ctx.media).some((m) => m.kind === 'video')) {
     const { createFromWords } = await import('./create.js');
     return createFromWords(projectDir, emit, opts);
@@ -368,6 +409,8 @@ export async function firstCut(projectDir, emit = noop, opts = {}) {
     }
     learnTiming('plan_s', (Date.now() - planStarted) / 1000);
     reply = res.data;
+    // This video's own colours (graphics and caption accent), so two videos in one style never look alike.
+    if (applyPalette(projectDir, reply.spine?.palette)) ctx = await context(projectDir, noop);
     meta = { by: provider.id, kind: 'first', spine: reply.spine || null, say: reply.say || '', asks: reply.asks || [] };
   }
   const out = await finish(projectDir, input, ctx, meta, emit, opts);
@@ -519,6 +562,7 @@ export async function rerender(projectDir, emit = noop, opts = {}) {
     { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media },
     v.dir
   );
+  addToCheck(v.dir, result, layers.findings);
   emit({ step: 'check', state: 'done', version: v.id, check: result });
   emit({ step: 'done', state: 'done', version: v.id });
   return { version: v.id, file: out.file, check: result };

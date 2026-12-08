@@ -9,7 +9,7 @@
     "fps": 30
   },
   "cut": {
-    "tightness": "loose",
+    "tightness": "medium",
     "max_pause": 0.8,
     "pad": 0.12
   },
@@ -37,10 +37,17 @@
   },
   "music": {
     "gain_db": -16,
-    "duck": true
+    "duck": true,
+    "score": {
+      "bpm": 72,
+      "gain_db": -18
+    }
   },
   "audio": {
     "target_lufs": -14,
     "true_peak": -1.5
+  },
+  "sfx": {
+    "enabled": false
   }
 }

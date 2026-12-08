@@ -3142,7 +3142,8 @@ function paintStyle(box) {
         .map((x) => x.trim())
         .filter(Boolean)
     );
-  // Brand: a colour and a logo, kept in the style so every video carries them.
+  // Brand: a colour and a logo, kept in the style. The colour wins over each video's own palette; the logo is drawn in
+  // the scenes and graphics.
   const hex = (c) => (/^#[0-9a-f]{6}/i.test(String(c)) ? String(c).slice(0, 7) : '#ffd23f');
   const accent = h('input', {
     type: 'color',

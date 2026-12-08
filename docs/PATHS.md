@@ -78,7 +78,7 @@ When you are done, press **Send notes** (or Ctrl+Enter). You see how long the ne
 | You want | Do this |
 | --- | --- |
 | A note to apply to every future video | Tap the loop icon before adding the note, or just say "always" or "never" in the note. |
-| Your colours and logo on every video | "Your style" tab, Brand: pick the accent colour and a logo from your media. Fonts and anything else: tell the editor. |
+| Your colours and logo | "Your style" tab, Brand: pick the accent colour (it then replaces each video's own colours) and a logo, which is drawn in the scenes and graphics. To have the logo on top of your footage the whole time, tell the editor ("logo top-right all video"). Fonts and anything else: tell the editor. |
 | To see what it has learned | The "Your style" tab lists every lesson. They are plain text in `style/LESSONS.md`; edit or delete any. |
 | A style from a video you love | Add the video as a reference and press "Rewrite the style from my references". It measures cut rate, pace, length and loudness, and writes your `STYLE.md` from them. |
 | Several styles (shorts, long form, ads) | Save each under its own name. Pick one when you start a video. |
@@ -138,9 +138,9 @@ How each source fits a shot is in [SOURCES.md](SOURCES.md).
 
 - Whether the editor can see depends on your AI. Hasami hands over frames of your footage, the cut, and the frame each note is about. A model that cannot look at pictures works from the transcript, file names and measurements, so tell it what a picture shows and where you are in the frame.
 - It does not track a moving subject. You or the editor set one focus point per clip.
-- It draws scenes and speaks with your computer's voice, and that is all it makes by itself. Generated footage, music and better voices come from tools you connect (see Tools).
+- By itself it draws scenes, makes a simple music score and sound effects, and speaks with your computer's voice (or a free natural voice after `hasami voice setup`). Generated footage, real music and other voices come from tools you connect (see Tools).
 - It does not post to platforms.
-- It does not do colour grading, masking or multi-camera sync.
+- It does not do colour grading or multi-camera sync. Cutting the speaker out needs a masking tool you choose (docs/MATTING.md).
 - Motion graphics are captions, titles, pictures, punch-ins and the scene kit (see [scenes.md](../knowledge/scenes.md)). For anything more designed, your AI writes a page and `hasami scene` records it, or you render a clip elsewhere and add it.
 
 The plan format is open (`versions/v001/edit.json`), so any of these can be added by a tool that writes a clip into `media/`.

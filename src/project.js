@@ -48,6 +48,33 @@ export function listProjects() {
     .sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
 }
 
+/**
+ * The person's most recent other videos, newest first: what each opened with, its colours, its signature idea and how
+ * it ended. The editor reads them so the next video does not repeat them (knowledge/AUTHENTIC.md).
+ */
+export function recentVideos(projectDir, n = 6) {
+  const self = projectDir ? path.resolve(projectDir) : null;
+  const out = [];
+  for (const p of listProjects()) {
+    if (out.length >= n) break;
+    if (self && path.resolve(p.dir) === self) continue;
+    const v = listVersions(p.dir).at(-1);
+    if (!v) continue;
+    const sp = v.spine || {};
+    const st = readJson(path.join(p.dir, 'style', 'style.json'), {});
+    out.push({
+      title: p.name || p.id,
+      style: p.style || '',
+      hook: sp.hook || String(v.script || '').split(/(?<=[.!?])\s+/)[0] || '',
+      payoff: sp.payoff || '',
+      signature: sp.signature || '',
+      accent: sp.palette?.accent || st.scenes?.theme?.accent || st.captions?.accent || '',
+      when: (p.updated || '').slice(0, 10),
+    });
+  }
+  return out;
+}
+
 export function summary(dir) {
   const meta = readJson(path.join(dir, 'project.json'));
   const versions = listVersions(dir);
@@ -98,6 +125,71 @@ export function loadStyle(projectDir) {
 
 export function saveStyleValues(projectDir, raw) {
   writeJson(path.join(projectDir, 'style', 'style.json'), raw);
+}
+
+/** Lift a colour until it reads on a dark scene (relative luminance at least 0.18), keeping its hue and saturation. */
+function readable(hex) {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const lum = (c) =>
+    c
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+  if (lum(rgb) >= 0.18) return hex.toLowerCase();
+  const max = Math.max(...rgb);
+  const min = Math.min(...rgb);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) {
+    if (max === rgb[0]) h = ((rgb[1] - rgb[2]) / d + 6) % 6;
+    else if (max === rgb[1]) h = (rgb[2] - rgb[0]) / d + 2;
+    else h = (rgb[0] - rgb[1]) / d + 4;
+  }
+  const fromHsl = (L) => {
+    const c = (1 - Math.abs(2 * L - 1)) * sat;
+    const x = c * (1 - Math.abs((h % 2) - 1));
+    const m = L - c / 2;
+    const [r, g, b] = [
+      [c, x, 0],
+      [x, c, 0],
+      [0, c, x],
+      [0, x, c],
+      [x, 0, c],
+      [c, 0, x],
+    ][Math.floor(h) % 6];
+    return [r + m, g + m, b + m];
+  };
+  let out = rgb;
+  for (let L = l; L <= 0.9 && lum(out) < 0.18; L += 0.02) out = fromHsl(L);
+  return `#${out
+    .map((v) =>
+      Math.round(Math.min(1, Math.max(0, v)) * 255)
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`;
+}
+
+/**
+ * This video's own colours, chosen by the director from its subject (spine.palette), so two videos in one style never
+ * look the same. Written into the project's copy of the style: scenes, captions, the final and later revisions all use
+ * them, and the person's saved style is untouched. A locked style (a brand) keeps its colours.
+ */
+export function applyPalette(projectDir, palette) {
+  const hex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? readable(String(v)) : null);
+  const accent = hex(palette?.accent);
+  if (!accent) return false;
+  const accent2 = hex(palette.accent2);
+  const { raw } = loadStyle(projectDir);
+  if (raw.locked || raw.brand?.accent) return false; // a brand colour the person chose always wins
+  const theme = { ...(raw.scenes?.theme || {}), accent, ...(accent2 ? { accent2 } : {}) };
+  saveStyleValues(projectDir, {
+    ...raw,
+    scenes: { ...(raw.scenes || {}), theme },
+    captions: { ...(raw.captions || {}), accent },
+  });
+  return true;
 }
 
 /** Record a note as a rule so it is never given twice. */

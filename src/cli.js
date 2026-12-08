@@ -350,6 +350,7 @@ async function cmdFrames(flags) {
 
 async function cmdAuto(rest, flags) {
   const files = rest.filter((f) => exists(f));
+  if (flags.format && !SHAPES[flags.format]) throw new Error('--format is vertical, wide or square.');
   if (!files.length)
     throw new Error('Usage: hasami auto <video> [more files] --style <name> [--brief "..."] [--out file.mp4]');
   const dir = createProject({
@@ -357,6 +358,7 @@ async function cmdAuto(rest, flags) {
     style: flags.style || 'talking-head-short',
     brief: flags.brief || '',
   });
+  if (flags.format) setFormat(dir, flags.format);
   for (const f of files) importMedia(dir, f);
   const emit = printer(flags.json);
   const res = await firstCut(dir, emit, { final: true, model: flags.ai === false ? false : undefined });

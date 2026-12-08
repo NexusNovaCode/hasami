@@ -1,5 +1,7 @@
 # For AI agents
 
+What Hasami is for, in one page: [docs/VISION.md](docs/VISION.md).
+
 This file is for an agent working **with** Hasami to edit a user's video, and for an agent working **on** Hasami's code.
 
 ## Setting Hasami up

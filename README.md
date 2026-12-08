@@ -189,6 +189,7 @@ They are starting points. A reference always outranks them, and a style is yours
 | [docs/PROVIDERS.md](docs/PROVIDERS.md) | Connecting an AI, a transcriber and a voice. What leaves your computer. |
 | [docs/AUTOMATE.md](docs/AUTOMATE.md) | Running a locked style on its own, and posting through official APIs. |
 | [docs/PLAN.md](docs/PLAN.md) | The `edit.json` format. |
+| [docs/VISION.md](docs/VISION.md) | What Hasami is for: the knowledge an agent lacks, a starting taste that becomes yours, never the same video twice. |
 | [docs/MATTING.md](docs/MATTING.md) | Cutting out the speaker for words behind them and background blur: which tool, and its licence. |
 | [docs/SUPPORT.md](docs/SUPPORT.md) | What is tested on which platform and with which tools. |
 | [AGENTS.md](AGENTS.md) | For AI agents driving Hasami. |
@@ -197,7 +198,7 @@ They are starting points. A reference always outranks them, and a style is yours
 
 Being clear about what 0.1 is not:
 
-- **Editing scope.** Cuts, reframing with a fixed focus point per clip, punch-ins and slow pushes, captions, titles, picture and video overlays, music, sounds, loudness, and drawn scenes (titles, diagrams, charts, simple 3D) for videos made from words. No subject tracking, colour grading, masking or multi-camera sync. For those, hand the cut to Resolve or Premiere (`hasami export --edl`) or add a clip made elsewhere ([docs/SOURCES.md](docs/SOURCES.md)).
+- **Editing scope.** Cuts, reframing with a fixed focus point per clip, punch-ins and slow pushes, captions, titles, picture and video overlays, music, sounds, loudness, and drawn scenes (titles, diagrams, charts, simple 3D) for videos made from words. No subject tracking, colour grading or multi-camera sync. Cutting the speaker out (for words behind them or a blurred background) needs a masking tool you choose ([docs/MATTING.md](docs/MATTING.md)). For those, hand the cut to Resolve or Premiere (`hasami export --edl`) or add a clip made elsewhere ([docs/SOURCES.md](docs/SOURCES.md)).
 - **Seeing depends on your AI.** Every editor gets the transcript, your words, file names and measurements. Hasami also hands over pictures: sheets of frames from your footage and the current cut, and the exact frame each note is about with your marked area boxed. A model that can look at pictures uses them (wired for Claude Code and Codex CLI; run once with Claude Code so far). One that cannot still works from the rest, and asks ("where are you in the frame?").
 - **Voices.** Out of the box the only voice is your computer's own, which is plain. One command (`hasami voice setup`) or one button (Voice, on the home page) installs Kokoro, a free, open voice model that sounds natural and runs on your computer. ElevenLabs, Fish Audio, Google Cloud and OpenAI voices work with your own key; they are wired from their documentation and not yet run by the authors. Your own recording always wins.
 - **Pictures.** Scenes are shot in a lit 3D room with a small set of built-in objects (a chip, a phone, a server, cubes, a coin, an orb, a globe, a network, bars). It does not model arbitrary real things, people or places. For those add a photo, footage, a Blender render or a generated shot: **Tools** in the app lists what is installed and gives you a request to hand to your AI. Hasami does not post anywhere.

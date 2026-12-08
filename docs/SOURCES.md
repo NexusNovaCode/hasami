@@ -75,7 +75,7 @@ Change it with a note: "no sound effects", "quieter effects", "fewer whooshes". 
 | [YouTube Audio Library](https://studio.youtube.com) | Music and effects, inside YouTube Studio | Free for YouTube videos; some tracks need credit. |
 | [earshot](https://github.com/Leonxlnx/earshot) | Sounds made by code, like the built-in kit but many more | MIT. Your AI can render the ones you want into the project. |
 
-**Music.** Hasami does not make music. Add a file named `music.mp3` (or `bed`, `track`, `song`) and it is laid under the voice and ducked. The sources above have music too; AI music tools work the same way: your AI saves the file into the project.
+**Music.** For videos made from words, Hasami makes a simple score of its own. For anything better, add a file named `music.mp3` (or `bed`, `track`, `song`) and it is laid under the voice and ducked. The sources above have music too; AI music tools work the same way: your AI saves the file into the project.
 
 ## When something better comes out
 

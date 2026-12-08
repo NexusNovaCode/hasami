@@ -29,7 +29,7 @@ Rules that keep it from sounding like a slideshow (`measured` unless noted):
 
 **A bed that serves the voice.**
 
-- **Level.** The voice is always the loudest thing. Starting value: the music bed 14 to 20 dB under the voice while words are spoken, coming up to 6 to 8 dB under in a pause. Hasami ducks the music under every word (`music.duck`) and sets the bed with `music.gain_db`.
+- **Level.** The voice is always the loudest thing. Starting value: the music bed about 10 dB under the voice while words are spoken (9 to 11, never more than 12.5: further down and it stops carrying the feeling), coming up to 6 to 8 dB under in a pause. Hasami ducks the music under every word (`music.duck`) and sets the bed with `music.gain_db`.
 - **Ride, don't pump.** If a track gets louder in its last bars, the bed must come down with it so it never climbs over a quiet closing line. Fast attack, slower release, no audible pumping.
 - **Build to the reveal.** Music marks structure: it builds before the payoff and peaks with it, or drops out for the payoff line and comes back on the next beat. A flat bed for 60 seconds holds nobody. `measured`
 - **Moves, sparingly.** Starting value: at most about four strong music moves a minute, about 8 s apart. The moves that work under narration:

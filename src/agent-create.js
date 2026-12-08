@@ -1,6 +1,6 @@
 // What the model reads when a video is made from words alone: first the script, then the pictures.
 import path from 'node:path';
-import { askJson, methodsBlock, referenceBlock, styleBlock } from './agent.js';
+import { askJson, methodsBlock, recentBlock, referenceBlock, styleBlock } from './agent.js';
 import { phrases } from './plan.js';
 import { ROOT, readText } from './util.js';
 
@@ -13,7 +13,8 @@ export async function planScript(ctx, opts = {}) {
     'There is no footage. A voice will read what you write, and designed scenes will be drawn to it. Write the script only.',
     `# What the person asked for\n${ctx.brief}`,
     `# How to write it\n${knowledge('SCRIPTING.md')}`,
-    methodsBlock(['DIRECTING.md', 'RETENTION.md', 'VOICE.md']),
+    methodsBlock(['DIRECTING.md', 'RETENTION.md', 'VOICE.md', 'AUTHENTIC.md']),
+    recentBlock(ctx.recent),
     `# The style\n${styleBlock(ctx.style)}`,
     referenceBlock(ctx.references),
     ctx.notes ? `# Notes from the person on the previous version. Follow them.\n${ctx.notes}` : '',
@@ -21,6 +22,7 @@ export async function planScript(ctx, opts = {}) {
     `# Before you write: direct it
 - Think of three angles a good channel could take on this (a question the viewer has, a surprising fact, a small story or "what if"). Pick the one with the strongest hook and a payoff the viewer can use or repeat. Name it in "say".
 - Choose the signature: ONE visual idea that carries the whole video, an object, a place or a metaphor the pictures keep returning to and changing (one microwave opened up, a calendar that fills, a city seen from above). Not a new gimmick in every scene. One strong idea beats ten decorations.
+- Choose this video's colours from its subject, so it does not look like every other video made in this style: the brand colour of the company it is about, the real colour of the thing (copper, rust, ocean), or the feeling (a warning, a calm fix). One accent for the key thing, one second colour for its opposite. Both must read on a dark scene. Skip it only if the person asked for the style's own colours.
 
 # Rules for this script
 - Length: aim for the middle of the style's target length at the style's words a minute (pace.words_per_minute, else about 160), unless the request says otherwise. Count the words before you answer.
@@ -33,7 +35,7 @@ export async function planScript(ctx, opts = {}) {
 One JSON object:
 {
   "title": "working title, five words or fewer",
-  "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "", "signature": "the one visual idea, in a sentence" },
+  "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "", "signature": "the one visual idea, in a sentence", "palette": { "accent": "#rrggbb", "accent2": "#rrggbb", "why": "where the colours come from" } },
   "script": "the narration as plain text, one sentence per line",
   "say": "two sentences to the person: the angle you chose and why",
   "asks": ["facts to confirm, or anything you need. Empty if nothing."]

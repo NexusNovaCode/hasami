@@ -91,3 +91,27 @@ test('captions step to the seam while a half-screen panel is up, and stay put ot
   assert.equal(seamMargin(cap, [{ at: 2.5, dur: 3, layout: 'bottom' }], o), 520); // just above the panel
   assert.equal(seamMargin(cap, [{ at: 1, dur: 3, layout: 'top' }], o), 0); // already clear of a top panel
 });
+
+test('each video takes its own colours, readable on dark, unless the style is locked', async () => {
+  const { applyPalette } = await import('../src/project.js');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-pal-'));
+  fs.mkdirSync(path.join(dir, 'style'));
+  const file = path.join(dir, 'style', 'style.json');
+  fs.writeFileSync(file, JSON.stringify({ scenes: { theme: { bg: '#1f1e23', accent: '#ff6a2b' } } }));
+  assert.equal(applyPalette(dir, { accent: '#d97757', accent2: '#38c6ff' }), true);
+  let st = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(st.scenes.theme.accent, '#d97757');
+  assert.equal(st.captions.accent, '#d97757');
+  assert.equal(st.scenes.theme.bg, '#1f1e23');
+  applyPalette(dir, { accent: '#000080' }); // too dark to read: lifted, still blue
+  st = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(st.captions.accent.slice(i, i + 2), 16));
+  assert.ok(b > r && b > g && b > 120, st.captions.accent);
+  assert.equal(applyPalette(dir, { accent: 'red' }), false);
+  assert.equal(applyPalette(dir, null), false);
+  fs.writeFileSync(file, JSON.stringify({ locked: '2026-12-08' }));
+  assert.equal(applyPalette(dir, { accent: '#ff0000' }), false);
+});

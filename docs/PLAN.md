@@ -49,7 +49,7 @@ Fields the renderer adds when it saves a plan: `version`, `sources`, `duration`,
 ```bash
 hasami apply plan.json            # validate, save as a new version, render a draft, check
 hasami apply plan.json --final    # the same at full quality
-hasami apply plan.json --no-render --json   # validate only
+hasami apply plan.json --no-render --json   # validate and save a version, without rendering
 ```
 
 Errors (an unknown file, no clips) stop the plan. Warnings (an overlay whose file is missing, a clip clamped to its source) are reported and the rest still renders.

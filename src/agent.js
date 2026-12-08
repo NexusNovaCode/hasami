@@ -56,6 +56,16 @@ function methodsBlock(names) {
   return `# Methods that tend to work (starting points, not rules)\nUse these where nothing more specific says otherwise. The style below, its LESSONS.md, the person's references and their notes all outrank them. Every number here is a starting value.\n\n${parts.join('\n\n---\n\n')}`;
 }
 
+/** The person's recent videos, so this one differs from them (knowledge/AUTHENTIC.md). */
+function recentBlock(recent) {
+  if (!recent?.length) return '';
+  const rows = recent.map(
+    (r) =>
+      `- ${r.when} "${r.title}" (${r.style})${r.hook ? `: opened "${r.hook.slice(0, 120)}"` : ''}${r.accent ? `; accent ${r.accent}` : ''}${r.signature ? `; signature: ${r.signature.slice(0, 100)}` : ''}${r.payoff ? `; ended: ${r.payoff.slice(0, 100)}` : ''}`
+  );
+  return `# Their recent videos (newest first)\n${rows.join('\n')}\nMake this one feel different from these: another kind of opening, another accent hue (30 degrees or more away), another signature idea and ending. The style, captions and voice stay; the substance changes (AUTHENTIC.md). If this is a series with a fixed format, keep the format and change the story.`;
+}
+
 function referenceBlock(references) {
   if (!references?.length) return '';
   const lines = references.map((r) => {
@@ -166,7 +176,11 @@ ${doc.slice(from + '## The other fields'.length, to > from ? to : undefined).tri
 }
 
 /** Whether the speaker can be cut out, so the plan only asks for layers the render can make. */
-function matteLine() {
+function matteLine(ctx = {}) {
+  const ready = Object.keys(ctx.mattes || {});
+  if (!matteTool() && ready.length)
+    return `# Cutting out the speaker
+Available for ${ready.join(', ')} only (a matte is already there): backdrop words, background blur and overlays behind the speaker can be used with those videos.`;
   return matteTool()
     ? `# Cutting out the speaker
 Available: backdrop words, background blur and overlays behind the speaker can be used; the matte is made when the plan needs it.`
@@ -181,15 +195,17 @@ export async function planFirstCut(ctx, opts = {}) {
     'Write the first cut of this project in the style below. Decide the spine first, then choose what to keep.',
     `# What the person asked for\n${ctx.brief?.trim() || '(nothing specific: make the best video this footage and style allow)'}`,
     `# Media in the project\n${mediaTable(ctx.media, ctx.transcripts)}`,
-    matteLine(),
+    matteLine(ctx),
     `# Transcripts\n${transcriptBlock(ctx.media, ctx.transcripts)}`,
     methodsBlock([
       'CUTTING.md',
       'RETENTION.md',
       'SOUND.md',
       'CAPTIONS.md',
+      'AUTHENTIC.md',
       ...(ctx.references?.length ? ['MATCHING.md'] : []),
     ]),
+    recentBlock(ctx.recent),
     graphicsBlock(ctx.style),
     `# The style\n${styleBlock(ctx.style)}`,
     referenceBlock(ctx.references),
@@ -198,7 +214,7 @@ export async function planFirstCut(ctx, opts = {}) {
     `# Reply
 One JSON object:
 {
-  "spine": { "for": "who it is for", "takeaway": "the one thing", "hook": "the opening line or moment", "payoff": "what lands at the end", "feeling": "the feeling it leaves" },
+  "spine": { "for": "who it is for", "takeaway": "the one thing", "hook": "the opening line or moment", "payoff": "what lands at the end", "feeling": "the feeling it leaves", "palette": { "accent": "#rrggbb", "accent2": "#rrggbb", "why": "this video's colours, from its subject: a brand colour, the real colour of the thing, or the feeling; null to keep the style's" } },
   "edit": { the plan },
   "say": "two to four plain sentences to the person: what you made and the choices they should check",
   "asks": ["anything you need from them: missing footage, a decision. Empty if nothing."]
@@ -218,7 +234,7 @@ export async function planRevision(ctx, opts = {}) {
     `# Open notes\n${notesBlock(ctx.notes)}`,
     cutBlock(ctx.version, ctx.transcripts),
     `# Media in the project\n${mediaTable(ctx.media, ctx.transcripts)}`,
-    matteLine(),
+    matteLine(ctx),
     `# Transcripts (the full source, so you can bring back or remove material)\n${transcriptBlock(ctx.media, ctx.transcripts)}`,
     graphicsBlock(ctx.style),
     `# The style\n${styleBlock(ctx.style)}`,
@@ -260,4 +276,4 @@ One JSON object:
   return askJson(prompt, opts);
 }
 
-export { askJson, methodsBlock, notesBlock, referenceBlock, styleBlock };
+export { askJson, methodsBlock, notesBlock, recentBlock, referenceBlock, styleBlock };

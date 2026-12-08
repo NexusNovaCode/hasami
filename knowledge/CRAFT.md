@@ -78,7 +78,7 @@ There are two windows, not one. In the first 1 to 3 seconds the viewer stays or 
 | C7 | Pace follows the line. Slightly fast by default; slower for a mechanism, a scale or the payoff; faster for a list or a setup. A shot changes when the explanation moves on, not on a timer. | model | measured |
 | C8 | When rules clash: emotion, then story, then rhythm, then eye-trace, then geometry. | model | craft |
 | C9 | Every join the spoken cut makes is softened: the sound never clicks, and the picture is covered by a picture, or reframed. | script (sound) + model | measured |
-| C10 | Silence only on purpose: one short beat before a reveal, with the picture or the music still building. | script ✓ | measured |
+| C10 | Silence only on purpose: one short beat before a reveal, with the picture or the music still building. | script ✓ (reported as C1 `long_pause`) | measured |
 
 ### What goes, what stays
 
@@ -110,7 +110,7 @@ How much to remove: nothing for a scripted or tight delivery; under 10 percent f
 | D3 | Alignment: text shares a grid edge. | model | craft |
 | D4 | Proximity: a label sits next to the thing it names. | model | craft |
 | D5 | When a frame looks wrong, name which of D1 to D4 is broken and fix only that. | model | craft |
-| D6 | Text stays inside the platform safe area. Vertical default: clear of the top 14 percent and the bottom 35 percent, and 6 percent each side. | script | platform |
+| D6 | Text stays inside the platform safe area. Vertical default, one box for every platform: x 6 to 87 percent (the right 13 percent is the button rail), y 11.5 to 75 percent. Details per platform in PLATFORMS.md. | script | platform |
 | D7 | Text does not cross a face. | model | measured |
 | D8 | Colour follows the topic. Keep a few constants (type, layout feel); let the accent adapt to the subject. | human | default |
 
@@ -130,7 +130,7 @@ How much to remove: nothing for a scripted or tight delivery; under 10 percent f
 | --- | --- | --- | --- |
 | A1 | An on-screen event gets a sound on its exact frame. | model | measured |
 | A2 | Workhorse sounds may repeat if rotated; a character sound appears once or twice. | model | measured |
-| A3 | Voice is loudest. Music sits 12 to 20 dB under it. | script | default |
+| A3 | Voice is loudest. Music sits about 10 dB under it (9 to 12.5) while words are spoken. | script | default |
 | A4 | Deliver at -14 LUFS, true peak at or under -1.5 dBTP. | script ✓ | platform |
 | A5 | Music builds toward the reveal and peaks with it. A flat bed holds nobody. | human | measured |
 

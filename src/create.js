@@ -4,9 +4,10 @@ import path from 'node:path';
 import { notesBlock } from './agent.js';
 import { planScenes, planScript } from './agent-create.js';
 import { probe } from './ffmpeg.js';
-import { appendChat, context, deepMerge, finish, learnTiming } from './pipeline.js';
+import { appendChat, context, deepMerge, eyes, finish, learnTiming } from './pipeline.js';
 import {
   addLesson,
+  applyPalette,
   loadMedia,
   loadNotes,
   loadStyle,
@@ -181,14 +182,16 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
 
 /** First version of a video made from a prompt. */
 export async function createFromWords(projectDir, emit = noop, opts = {}) {
-  const ctx = await context(projectDir, noop);
+  let ctx = await context(projectDir, noop);
   if (!ctx.brief.trim()) throw new Error('Say what the video is about, or add footage.');
   const provider = await activeProvider();
   if (!provider) throw new Error('Making a video from words needs an AI to write it. Connect one first.');
   emit({ step: 'script', state: 'working', text: `${provider.name} is writing the script` });
-  const s = (await planScript({ ...ctx }, { provider, signal: opts.signal })).data;
+  const s = (await planScript({ ...ctx }, { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) }))
+    .data;
   const script = String(s.script || '').trim();
   if (!script) throw new Error('The model returned no script.');
+  if (applyPalette(projectDir, s.spine?.palette)) ctx = await context(projectDir, noop);
   emit({
     step: 'script',
     state: 'done',
@@ -209,7 +212,7 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
         format: ctx.style.values.format,
         spine: s.spine,
       },
-      { provider, signal: opts.signal }
+      { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) }
     )
   ).data;
   const out = await drawAndFinish(
@@ -268,7 +271,7 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
         notes: said,
         spine: version.spine,
       },
-      { provider, signal: opts.signal }
+      { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) }
     )
   ).data;
   const lessons = Array.isArray(p.lessons) ? p.lessons.filter((l) => l?.rule) : [];
@@ -300,7 +303,7 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
             notes: said,
             spine: version.spine,
           },
-          { provider, signal: opts.signal }
+          { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) }
         )
       ).data,
       say: p.say,

@@ -11,6 +11,12 @@ If the `hasami` command is not found, install it from the repository: `git clone
 
 Some platforms and tools are wired but not yet proven: see `docs/SUPPORT.md` in the repository. That is not a reason to stop. Fix what `hasami doctor` reports, try one small run, and tell the user what you did.
 
+## What Hasami gives you
+
+You could edit video without Hasami. What it adds is knowledge: what makes people watch (`knowledge/`), what each platform shows, rewards and forbids (`knowledge/PLATFORMS.md`, dated: re-check the pages it lists before relying on a rule that matters, platforms change), what must change from one video to the next so a channel never looks templated (`knowledge/AUTHENTIC.md`), which tool fits which job (`hasami tools`), and a starting taste in its styles. The starting taste is a base, not the goal: the user's references, notes and past edits replace it, and the style keeps growing with them.
+
+If you do not know what the user would like, ask for a reference rather than guessing: a creator, a link, a file, or two or three of their own past edits (from CapCut or anything else) to match how they already work.
+
 ## The loop
 
 ```bash
@@ -26,7 +32,7 @@ hasami frames                      # prints the path of a contact sheet: look at
 hasami render --final              # full quality, once they approve
 ```
 
-`hasami styles` lists starter styles (`talking-head-short`, `punchy-short`, `wide-talk`, `clean-cut`) and the user's own.
+`hasami styles` lists the starter styles (for footage: `talking-head-short`, `punchy-short`, `wide-talk`, `clean-cut`, `documentary`; from words alone: `explainer`, `paper-explainer`, `low-poly-explainer`) and the user's own.
 
 ## Before you plan
 
