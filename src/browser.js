@@ -6,19 +6,39 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { requireFfmpeg } from './ffmpeg.js';
-import { IS_WIN, exists, which } from './util.js';
+import { exists, IS_WIN, which } from './util.js';
 
 export function findBrowser() {
   if (process.env.HASAMI_BROWSER && exists(process.env.HASAMI_BROWSER)) return process.env.HASAMI_BROWSER;
   const candidates = [];
   if (IS_WIN) {
-    for (const base of [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(Boolean)) {
-      candidates.push(path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'), path.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'), path.join(base, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'), path.join(base, 'Chromium', 'Application', 'chrome.exe'));
+    for (const base of [process.env.PROGRAMFILES, process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA].filter(
+      Boolean
+    )) {
+      candidates.push(
+        path.join(base, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        path.join(base, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+        path.join(base, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+        path.join(base, 'Chromium', 'Application', 'chrome.exe')
+      );
     }
   } else if (process.platform === 'darwin') {
-    candidates.push('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser');
+    candidates.push(
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser'
+    );
   }
-  for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge', 'brave-browser', 'chrome']) {
+  for (const name of [
+    'google-chrome',
+    'google-chrome-stable',
+    'chromium',
+    'chromium-browser',
+    'microsoft-edge',
+    'brave-browser',
+    'chrome',
+  ]) {
     const found = which(name);
     if (found) candidates.push(found);
   }
@@ -73,11 +93,31 @@ function connect(url) {
  */
 export async function recordPage(pageFile, opts) {
   const browser = findBrowser();
-  if (!browser) throw new Error('Drawing scenes needs Chrome, Edge, Chromium or Brave on this computer. Install one, or set HASAMI_BROWSER to its path.');
+  if (!browser)
+    throw new Error(
+      'Drawing scenes needs Chrome, Edge, Chromium or Brave on this computer. Install one, or set HASAMI_BROWSER to its path.'
+    );
   const { ffmpeg } = requireFfmpeg();
   const { width, height, fps, duration, out } = opts;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-browser-'));
-  const child = spawn(browser, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--mute-audio', '--disable-extensions', '--force-device-scale-factor=1', '--allow-file-access-from-files', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore', windowsHide: true });
+  const child = spawn(
+    browser,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--hide-scrollbars',
+      '--mute-audio',
+      '--disable-extensions',
+      '--force-device-scale-factor=1',
+      '--allow-file-access-from-files',
+      `--window-size=${width},${height}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore', windowsHide: true }
+  );
   child.on('error', () => {}); // reported below as "The browser did not start."
   let enc = null;
   let cdp = null;
@@ -107,24 +147,77 @@ export async function recordPage(pageFile, opts) {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-    if (opts.data !== undefined) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__data = ${JSON.stringify(opts.data)};` });
+    if (opts.data !== undefined)
+      await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+        source: `window.__data = ${JSON.stringify(opts.data)};`,
+      });
     const loaded = cdp.once('Page.loadEventFired');
     await cdp.send('Page.navigate', { url: pathToFileURL(pageFile).href });
     await loaded;
-    const ready = await cdp.send('Runtime.evaluate', { expression: '(async () => { if (window.__ready) await window.__ready; if (document.fonts) await document.fonts.ready; return typeof window.__seek; })()', awaitPromise: true, returnByValue: true });
+    const ready = await cdp.send('Runtime.evaluate', {
+      expression:
+        '(async () => { if (window.__ready) await window.__ready; if (document.fonts) await document.fonts.ready; return typeof window.__seek; })()',
+      awaitPromise: true,
+      returnByValue: true,
+    });
     if (ready.result?.value !== 'function') throw new Error('The scene page does not define window.__seek(seconds).');
 
-    enc = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', 'pipe:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-r', String(fps), '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
+    enc = spawn(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'image2pipe',
+        '-c:v',
+        'mjpeg',
+        '-framerate',
+        String(fps),
+        '-i',
+        'pipe:0',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-crf',
+        '16',
+        '-pix_fmt',
+        'yuv420p',
+        '-r',
+        String(fps),
+        '-movflags',
+        '+faststart',
+        out,
+      ],
+      { stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true }
+    );
     let encErr = '';
     enc.stderr.on('data', (d) => (encErr += d));
-    done = new Promise((res, rej) => enc.on('error', (e) => rej(new Error('Could not start ffmpeg: ' + e.message))) && enc.on('close', (code) => (code === 0 ? res() : rej(new Error('ffmpeg could not encode the scenes: ' + encErr.trim().split('\n').slice(-3).join(' '))))));
+    done = new Promise(
+      (res, rej) =>
+        enc.on('error', (e) => rej(new Error('Could not start ffmpeg: ' + e.message))) &&
+        enc.on('close', (code) =>
+          code === 0
+            ? res()
+            : rej(new Error('ffmpeg could not encode the scenes: ' + encErr.trim().split('\n').slice(-3).join(' ')))
+        )
+    );
     done.catch(() => {}); // handled by the await below; a stop before it must not crash the process
     enc.stdin.on('error', () => {});
     const frames = Math.max(1, Math.round(duration * fps));
     for (let i = 0; i < frames; i++) {
       if (opts.signal?.aborted) throw new Error('Stopped.');
-      const res = await cdp.send('Runtime.evaluate', { expression: `window.__seek(${(i / fps).toFixed(5)})`, awaitPromise: true });
-      if (res.exceptionDetails) throw new Error('The scene page failed: ' + (res.exceptionDetails.exception?.description || res.exceptionDetails.text).split('\n')[0]);
+      const res = await cdp.send('Runtime.evaluate', {
+        expression: `window.__seek(${(i / fps).toFixed(5)})`,
+        awaitPromise: true,
+      });
+      if (res.exceptionDetails)
+        throw new Error(
+          'The scene page failed: ' +
+            (res.exceptionDetails.exception?.description || res.exceptionDetails.text).split('\n')[0]
+        );
       const shot = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 93, optimizeForSpeed: true });
       if (!enc.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise((r) => enc.stdin.once('drain', r));
       if (i % 6 === 0) opts.onProgress?.((i + 1) / frames);

@@ -7,7 +7,7 @@ import { ffmpegPath } from './ffmpeg.js';
 import { activeProvider } from './providers.js';
 import { findLocalTranscriber, transcriberStatus } from './transcribe.js';
 import { localReady, voiceStatus } from './tts.js';
-import { ROOT, exists, home, readJson, run, which } from './util.js';
+import { exists, home, ROOT, readJson, run, which } from './util.js';
 
 function expand(p) {
   return p.replace(/%(\w+)%/g, (_, k) => process.env[k] || process.env[k.replace('(X86)', '')] || '');
@@ -26,7 +26,13 @@ function globExists(pattern) {
 
 async function hasModule(name) {
   const local = await findLocalTranscriber().catch(() => null);
-  const py = local ? [local.cmd, local.args] : which('python3') ? [which('python3'), []] : which('python') ? [which('python'), []] : null;
+  const py = local
+    ? [local.cmd, local.args]
+    : which('python3')
+      ? [which('python3'), []]
+      : which('python')
+        ? [which('python'), []]
+        : null;
   if (!py) return false;
   try {
     return (await run(py[0], [...py[1], '-c', `import ${name}`], { timeout: 15000 })).code === 0;
@@ -80,7 +86,13 @@ export async function capabilities() {
       if (!ready && d.module && (await hasModule(d.module))) ready = true;
     }
     const { detect, ...rest } = item;
-    out.push({ ...rest, never: Boolean(d.never), ready, detail, state: ready ? (item.wired ? 'ready' : 'found') : 'missing' });
+    out.push({
+      ...rest,
+      never: Boolean(d.never),
+      ready,
+      detail,
+      state: ready ? (item.wired ? 'ready' : 'found') : 'missing',
+    });
   }
   return out;
 }
@@ -98,7 +110,7 @@ export function setupPrompt(item) {
     '2. Look for an official skill, plugin or guide for it and follow that rather than guessing.',
     item.wired
       ? '3. Confirm it works, then run "hasami doctor" and tell me what changed.'
-      : '3. Make one short test clip or file with it, put it in my Hasami project\'s media folder, and tell me its file name so I can tell the editor to use it.',
+      : "3. Make one short test clip or file with it, put it in my Hasami project's media folder, and tell me its file name so I can tell the editor to use it.",
     '4. If there is a free or local alternative that would give me nearly the same result, say so first.',
   ]
     .filter((l) => l !== '')
@@ -108,7 +120,9 @@ export function setupPrompt(item) {
 /** A short list for the model: what it can count on, and what it could ask the person to add. */
 export async function toolsBlock() {
   const caps = await capabilities();
-  const have = caps.filter((c) => c.ready && c.group !== 'Engine').map((c) => `${c.name}${c.wired ? '' : ' (the person or their agent makes a file with it)'}`);
+  const have = caps
+    .filter((c) => c.ready && c.group !== 'Engine')
+    .map((c) => `${c.name}${c.wired ? '' : ' (the person or their agent makes a file with it)'}`);
   const could = caps.filter((c) => !c.ready && !c.never).map((c) => c.name);
   return `# Tools on this machine\nAvailable: ${have.join('; ') || 'only the built-in engine'}.\nNot set up: ${could.join('; ') || 'nothing'}.\nWhen the video needs a shot or a sound the project does not have, name the best available tool for it in "asks". If the best tool is not set up, say what it would add in one line; the person decides. Never assume a tool that is not listed as available.`;
 }

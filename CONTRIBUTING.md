@@ -14,12 +14,16 @@ Thank you for looking. Hasami is young; these are the contributions that help mo
 ```bash
 git clone <your fork>
 cd hasami
+npm install      # dev tools only (Biome); Hasami itself has no dependencies
 npm link
 hasami doctor
 npm test
+npm run lint
 ```
 
-There are no dependencies to install. Tests need ffmpeg on your PATH.
+Tests need ffmpeg on your PATH.
+
+**Formatting and lint.** [Biome](https://biomejs.dev) formats and lints the code (`npm run format`, `npm run lint`), and CI runs the same check. It is a dev tool: people who install Hasami get no dependencies. Two of Biome's recommended rules are off on purpose, because they ban common idioms the code uses: `noAssignInExpressions` (`while ((m = re.exec(s)))`) and `useIterableCallbackReturn` (`list.forEach((x) => fn(x))`).
 
 ## Ground rules
 

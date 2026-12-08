@@ -71,7 +71,10 @@ export function slug(text, fallback = 'untitled') {
 
 /** A file name that is safe to store: no folders, no odd characters. */
 export function safeName(name) {
-  const base = path.basename(String(name || 'file')).replace(/[^\w.\- ]+/g, '_').replace(/^\.+/, '');
+  const base = path
+    .basename(String(name || 'file'))
+    .replace(/[^\w.\- ]+/g, '_')
+    .replace(/^\.+/, '');
   return base.slice(0, 120) || 'file';
 }
 
@@ -146,8 +149,13 @@ export function run(file, args = [], opts = {}) {
     const child = opts.shell
       ? spawn(file, { cwd: opts.cwd, env: opts.env || process.env, shell: true, windowsHide: true })
       : shell
-      ? spawn([winQuote(file), ...args.map(winQuote)].join(' '), { cwd: opts.cwd, env: opts.env || process.env, shell: true, windowsHide: true })
-      : spawn(file, args, { cwd: opts.cwd, env: opts.env || process.env, windowsHide: true });
+        ? spawn([winQuote(file), ...args.map(winQuote)].join(' '), {
+            cwd: opts.cwd,
+            env: opts.env || process.env,
+            shell: true,
+            windowsHide: true,
+          })
+        : spawn(file, args, { cwd: opts.cwd, env: opts.env || process.env, windowsHide: true });
     let out = '';
     let err = '';
     let timer = null;
@@ -202,7 +210,9 @@ export async function runOk(file, args, opts = {}) {
   const res = await run(file, args, opts);
   if (res.code !== 0) {
     const tail = (res.err || res.out).trim().split('\n').slice(-12).join('\n');
-    throw new Error(`${path.basename(file)} failed${res.killed ? ' (stopped: time limit)' : ` (exit ${res.code})`}\n${tail}`);
+    throw new Error(
+      `${path.basename(file)} failed${res.killed ? ' (stopped: time limit)' : ` (exit ${res.code})`}\n${tail}`
+    );
   }
   return res;
 }

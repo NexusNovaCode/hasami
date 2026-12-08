@@ -96,9 +96,15 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
   (Array.isArray(input?.clips) ? input.clips : []).forEach((c, i) => {
     const src = sources[c?.src];
     const label = `clip ${i + 1}`;
-    if (!src) return add('error', 'clip_source', `${label}: unknown source "${c?.src}". Use a file name from the project's media.`);
+    if (!src)
+      return add(
+        'error',
+        'clip_source',
+        `${label}: unknown source "${c?.src}". Use a file name from the project's media.`
+      );
     edit.sources[c.src] = src.rel;
-    if (src.kind === 'audio') return add('error', 'clip_source', `${label}: "${c.src}" has no picture. Use it as music or a sound instead.`);
+    if (src.kind === 'audio')
+      return add('error', 'clip_source', `${label}: "${c.src}" has no picture. Use it as music or a sound instead.`);
     const isImage = src.kind === 'image';
     let a = num(c.in, 0);
     let b = num(c.out, isImage ? a + 3 : src.duration);
@@ -106,7 +112,8 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
       a = clamp(a, 0, Math.max(0, src.duration - frame));
       b = clamp(b, 0, src.duration);
     }
-    if (b - a < 0.2) return add('warn', 'clip_too_short', `${label}: under 0.2 s after clamping to the source, dropped.`);
+    if (b - a < 0.2)
+      return add('warn', 'clip_too_short', `${label}: under 0.2 s after clamping to the source, dropped.`);
     const clip = {
       id: String(c.id || `c${i + 1}`),
       src: c.src,
@@ -137,7 +144,12 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
     const src = sources[o?.src];
     const label = `overlay ${i + 1}`;
     const key = o?.src;
-    if (!src) return add('warn', 'overlay_source', `${label}: "${key}" is not in the project's media, left out. Ask for the file or add it.`);
+    if (!src)
+      return add(
+        'warn',
+        'overlay_source',
+        `${label}: "${key}" is not in the project's media, left out. Ask for the file or add it.`
+      );
     if (src.kind === 'audio') return add('warn', 'overlay_source', `${label}: "${key}" is audio only, left out.`);
     const at = clamp(q(num(o.at, 0)), 0, Math.max(0, total - 0.3));
     let dur = q(num(o.dur, 2.5));
@@ -165,19 +177,26 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
     if (!text) return;
     const at = clamp(num(ti.at, 0), 0, Math.max(0, total - 0.4));
     const dur = clamp(num(ti.dur, 2), 0.4, total - at);
-    edit.titles.push({ id: String(ti.id || `t${i + 1}`), text: text.slice(0, 120), at: round(at), dur: round(dur), pos: ['top', 'center', 'bottom'].includes(ti.pos) ? ti.pos : 'top' });
+    edit.titles.push({
+      id: String(ti.id || `t${i + 1}`),
+      text: text.slice(0, 120),
+      at: round(at),
+      dur: round(dur),
+      pos: ['top', 'center', 'bottom'].includes(ti.pos) ? ti.pos : 'top',
+    });
   });
 
   (Array.isArray(input?.sfx) ? input.sfx : []).forEach((s, i) => {
     const src = sources[s?.src];
-    if (!src || !src.hasAudio) return add('warn', 'sfx_source', `sound ${i + 1}: "${s?.src}" is missing or has no audio, left out.`);
+    if (!src?.hasAudio)
+      return add('warn', 'sfx_source', `sound ${i + 1}: "${s?.src}" is missing or has no audio, left out.`);
     edit.sources[s.src] = edit.sources[s.src] || src.rel;
     edit.sfx.push({ src: s.src, at: round(clamp(num(s.at, 0), 0, total)), gain_db: clamp(num(s.gain_db, -8), -40, 6) });
   });
 
   if (input?.music?.src) {
     const src = sources[input.music.src];
-    if (!src || !src.hasAudio) add('warn', 'music_source', `Music "${input.music.src}" is missing or has no audio, left out.`);
+    if (!src?.hasAudio) add('warn', 'music_source', `Music "${input.music.src}" is missing or has no audio, left out.`);
     else {
       edit.sources[input.music.src] = edit.sources[input.music.src] || src.rel;
       edit.music = {
@@ -191,10 +210,14 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
   // A narration track: the voice of a video made from words. It plays over the clips from the start.
   if (input?.voice?.src) {
     const src = sources[input.voice.src];
-    if (!src || !src.hasAudio) add('error', 'voice_source', `The narration "${input.voice.src}" is missing or has no sound.`);
+    if (!src?.hasAudio) add('error', 'voice_source', `The narration "${input.voice.src}" is missing or has no sound.`);
     else {
       edit.sources[input.voice.src] = src.rel;
-      edit.voice = { src: input.voice.src, at: round(clamp(num(input.voice.at, 0), 0, total)), gain_db: clamp(num(input.voice.gain_db, 0), -20, 12) };
+      edit.voice = {
+        src: input.voice.src,
+        at: round(clamp(num(input.voice.at, 0), 0, total)),
+        gain_db: clamp(num(input.voice.gain_db, 0), -20, 12),
+      };
     }
   }
   if (input?.notes_for_user) edit.notes_for_user = String(input.notes_for_user).slice(0, 2000);
@@ -238,7 +261,7 @@ export function snapToWords(edit, transcripts, pad = 0.07) {
 
 function snapEdge(words, t, side, pad) {
   // Find the word this time falls inside, if any.
-  let i = words.findIndex((w) => t > w.s + 0.01 && t < w.e - 0.01);
+  const i = words.findIndex((w) => t > w.s + 0.01 && t < w.e - 0.01);
   if (i === -1) {
     // In a gap: just keep clear of the neighbours.
     const next = words.find((w) => w.s >= t - 0.01);
@@ -268,7 +291,8 @@ export function outputWords(edit, transcripts) {
   if (edit.voice) {
     for (const w of transcripts[edit.voice.src]?.words || []) {
       const s = w.s + edit.voice.at;
-      if (s < edit.duration) out.push({ w: w.w, s: round(s), e: round(Math.min(edit.duration, w.e + edit.voice.at)), clip: 'voice' });
+      if (s < edit.duration)
+        out.push({ w: w.w, s: round(s), e: round(Math.min(edit.duration, w.e + edit.voice.at)), clip: 'voice' });
     }
     return out;
   }
@@ -286,7 +310,25 @@ export function outputWords(edit, transcripts) {
   return out;
 }
 
-const SMALL = new Set(['a', 'an', 'the', 'to', 'of', 'for', 'and', 'or', 'but', 'that', 'in', 'on', 'at', 'is', 'my', 'your', 'with']);
+const SMALL = new Set([
+  'a',
+  'an',
+  'the',
+  'to',
+  'of',
+  'for',
+  'and',
+  'or',
+  'but',
+  'that',
+  'in',
+  'on',
+  'at',
+  'is',
+  'my',
+  'your',
+  'with',
+]);
 
 /** Split the heard words into caption beats: a few words, ending at punctuation or a pause. */
 export function buildCaptions(words, edit, style) {
@@ -294,9 +336,12 @@ export function buildCaptions(words, edit, style) {
   if (!edit.captions.enabled || !words.length) return [];
   const maxWords = Math.max(1, caps.max_words || 4);
   const maxSec = caps.max_seconds || 2.8;
-  const replace = Object.fromEntries(Object.entries(edit.captions.replace || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+  const replace = Object.fromEntries(
+    Object.entries(edit.captions.replace || {}).map(([k, v]) => [k.toLowerCase(), String(v)])
+  );
   const emph = new Set((edit.captions.emphasis || []).map((w) => bare(w)));
-  const covered = (t) => edit.overlays.some((o) => o.layout === 'full' && o.hideCaptions && t >= o.at && t < o.at + o.dur);
+  const covered = (t) =>
+    edit.overlays.some((o) => o.layout === 'full' && o.hideCaptions && t >= o.at && t < o.at + o.dur);
   const beats = [];
   let cur = [];
   const flush = () => {
@@ -306,7 +351,8 @@ export function buildCaptions(words, edit, style) {
   for (let i = 0; i < words.length; i++) {
     const w = words[i];
     const prev = cur[cur.length - 1];
-    if (prev && (w.s - prev.e > 0.45 || w.clip !== prev.clip && w.s - prev.e > 0.2 || w.e - cur[0].s > maxSec)) flush();
+    if (prev && (w.s - prev.e > 0.45 || (w.clip !== prev.clip && w.s - prev.e > 0.2) || w.e - cur[0].s > maxSec))
+      flush();
     cur.push(w);
     const text = w.w.trim();
     const sentenceEnd = /[.!?]["')\]]?$/.test(text);
@@ -371,7 +417,8 @@ export function autoCut(transcript, source, style, srcKey = 'a') {
   if (!words.length) return [{ id: 'c1', src: srcKey, in: 0, out: source.duration }];
   const fillers = new Set(cut.fillers || []);
   const kept = words.filter((w) => !fillers.has(bare(w.w)));
-  const maxPause = cut.tightness === 'none' ? Infinity : cut.tightness === 'tight' ? Math.min(cut.max_pause, 0.3) : cut.max_pause;
+  const maxPause =
+    cut.tightness === 'none' ? Infinity : cut.tightness === 'tight' ? Math.min(cut.max_pause, 0.3) : cut.max_pause;
   const pad = cut.pad ?? 0.07;
   const runs = [];
   let run = null;
@@ -390,7 +437,13 @@ export function autoCut(transcript, source, style, srcKey = 'a') {
     // Keep a breath before and a slightly longer tail after: a cut right on the word feels abrupt.
     const a = Math.max((prevEnd + r.s) / 2, r.s - pad);
     const b = Math.min((r.e + nextStart) / 2, r.e + pad * 2);
-    if (b - a >= 0.25) clips.push({ id: `c${clips.length + 1}`, src: srcKey, in: round(Math.max(0, a)), out: round(Math.min(source.duration, b)) });
+    if (b - a >= 0.25)
+      clips.push({
+        id: `c${clips.length + 1}`,
+        src: srcKey,
+        in: round(Math.max(0, a)),
+        out: round(Math.min(source.duration, b)),
+      });
   });
   return clips.length ? clips : [{ id: 'c1', src: srcKey, in: 0, out: source.duration }];
 }
@@ -402,7 +455,12 @@ export function phrases(transcript) {
   let cur = [];
   const flush = () => {
     if (!cur.length) return;
-    out.push({ n: out.length + 1, s: round(cur[0].s, 2), e: round(cur[cur.length - 1].e, 2), text: cur.map((w) => w.w.trim()).join(' ') });
+    out.push({
+      n: out.length + 1,
+      s: round(cur[0].s, 2),
+      e: round(cur[cur.length - 1].e, 2),
+      text: cur.map((w) => w.w.trim()).join(' '),
+    });
     cur = [];
   };
   for (const w of words) {

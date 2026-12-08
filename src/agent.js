@@ -1,15 +1,16 @@
 // Builds what the model reads and turns what it answers into a plan.
 import path from 'node:path';
-import { outputWords, phrases } from './plan.js';
 import { toolsBlock } from './capabilities.js';
+import { outputWords, phrases } from './plan.js';
 import { activeProvider, ask } from './providers.js';
-import { ROOT, extractJson, fmtTime, readText } from './util.js';
+import { extractJson, fmtTime, ROOT, readText } from './util.js';
 
 const SYSTEM = () => readText(path.join(ROOT, 'knowledge', 'editor-prompt.md'));
 
 function mediaTable(media, transcripts) {
   const rows = Object.entries(media).map(([name, m]) => {
-    if (m.kind === 'video') return `- ${name}: video, ${m.duration.toFixed(1)} s, ${m.width}x${m.height}${m.hasAudio ? '' : ', no sound'}${transcripts[name] ? ', has transcript' : ''}`;
+    if (m.kind === 'video')
+      return `- ${name}: video, ${m.duration.toFixed(1)} s, ${m.width}x${m.height}${m.hasAudio ? '' : ', no sound'}${transcripts[name] ? ', has transcript' : ''}`;
     if (m.kind === 'image') return `- ${name}: image, ${m.width}x${m.height}`;
     if (m.kind === 'audio') return `- ${name}: audio, ${m.duration.toFixed(1)} s`;
     return `- ${name}: not usable (${m.error || 'unknown type'})`;
@@ -25,7 +26,10 @@ function transcriptBlock(media, transcripts) {
     parts.push(`## ${name} (times are seconds in this file)\n${lines.join('\n')}`);
   }
   const silent = Object.entries(media).filter(([n, m]) => m.kind === 'video' && !transcripts[n]);
-  if (silent.length) parts.push(`No transcript for: ${silent.map(([n]) => n).join(', ')}. Cut these by time only, and say that you could not hear them.`);
+  if (silent.length)
+    parts.push(
+      `No transcript for: ${silent.map(([n]) => n).join(', ')}. Cut these by time only, and say that you could not hear them.`
+    );
   return parts.join('\n\n') || '(no speech found)';
 }
 
@@ -73,7 +77,10 @@ function cutBlock(version, transcripts) {
   const edit = version.edit;
   const words = outputWords(edit, transcripts);
   const lines = edit.clips.map((c) => {
-    const said = words.filter((w) => w.clip === c.id).map((w) => w.w).join(' ');
+    const said = words
+      .filter((w) => w.clip === c.id)
+      .map((w) => w.w)
+      .join(' ');
     const zoom = typeof c.zoom === 'object' ? `push ${c.zoom.from}→${c.zoom.to}` : c.zoom !== 1 ? `zoom ${c.zoom}` : '';
     return `${c.id} | video ${c.t0.toFixed(2)}-${c.t1.toFixed(2)} | ${c.src} ${c.in.toFixed(2)}-${c.out.toFixed(2)} ${zoom}| ${said || '(no speech)'}`;
   });
@@ -98,9 +105,20 @@ function notesBlock(notes) {
   if (!notes.length) return '(no open notes)';
   return notes
     .map((n) => {
-      const where = n.range ? `from ${n.range[0].toFixed(1)} s to ${n.range[1].toFixed(1)} s of ${n.version || 'the cut'}` : n.t !== null ? `at ${fmtTime(n.t)} (${n.t.toFixed(1)} s) of ${n.version || 'the cut'}` : 'whole video';
-      const area = n.region ? `, about the marked area of the frame (left ${Math.round(n.region[0] * 100)}%, top ${Math.round(n.region[1] * 100)}%, ${Math.round(n.region[2] * 100)}% wide, ${Math.round(n.region[3] * 100)}% tall)` : '';
-      const kind = n.kind === 'love' ? ' — THEY LOVE THIS: keep it exactly, and write a lesson saying what makes it work so future videos do more of it' : n.kind === 'dislike' ? ' — THEY DISLIKE THIS: change it; if they gave no reason, work out the most likely one from what is on screen and say which you assumed' : '';
+      const where = n.range
+        ? `from ${n.range[0].toFixed(1)} s to ${n.range[1].toFixed(1)} s of ${n.version || 'the cut'}`
+        : n.t !== null
+          ? `at ${fmtTime(n.t)} (${n.t.toFixed(1)} s) of ${n.version || 'the cut'}`
+          : 'whole video';
+      const area = n.region
+        ? `, about the marked area of the frame (left ${Math.round(n.region[0] * 100)}%, top ${Math.round(n.region[1] * 100)}%, ${Math.round(n.region[2] * 100)}% wide, ${Math.round(n.region[3] * 100)}% tall)`
+        : '';
+      const kind =
+        n.kind === 'love'
+          ? ' — THEY LOVE THIS: keep it exactly, and write a lesson saying what makes it work so future videos do more of it'
+          : n.kind === 'dislike'
+            ? ' — THEY DISLIKE THIS: change it; if they gave no reason, work out the most likely one from what is on screen and say which you assumed'
+            : '';
       return `- [${n.id}] ${where}${area}${n.scope === 'style' ? ' — FOR THE STYLE, every future video' : ''}${kind}: ${n.text}`;
     })
     .join('\n');
@@ -116,7 +134,12 @@ async function askJson(prompt, opts) {
   try {
     return { data: extractJson(reply), provider: id };
   } catch {
-    reply = await ask(id, prompt + '\n\nYour last reply was not valid JSON. Reply with the JSON object only.', { system: SYSTEM(), signal: opts.signal, json: true, images });
+    reply = await ask(id, prompt + '\n\nYour last reply was not valid JSON. Reply with the JSON object only.', {
+      system: SYSTEM(),
+      signal: opts.signal,
+      json: true,
+      images,
+    });
     return { data: extractJson(reply), provider: id };
   }
 }
@@ -181,7 +204,7 @@ Write a lesson only when a note is marked FOR THE STYLE, or says always/never/ev
 /** Turn references and the person's words into a style of their own. */
 export async function planStyle(ctx, opts = {}) {
   const prompt = [
-    '# Task: write this person\'s style',
+    "# Task: write this person's style",
     'From the measured references and what they said, write a style: the document a future editor reads, and the values the renderer uses. Start from the current style and change only what the evidence supports. Where you guess, say so in the document under "Open questions".',
     `# What the person said they want\n${ctx.brief?.trim() || '(nothing)'}`,
     referenceBlock(ctx.references) || '# References\n(none: build the style from their words alone)',

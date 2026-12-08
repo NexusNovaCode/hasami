@@ -3,9 +3,25 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { recordPage } from './browser.js';
 import { checkShots, direct } from './direct.js';
-import { ROOT, clamp, ensureDir, exists, round } from './util.js';
+import { clamp, ensureDir, exists, ROOT, round } from './util.js';
 
-export const SCENE_TYPES = ['title', 'statement', 'quote', 'bullets', 'number', 'bars', 'line', 'flow', 'compare', 'network', 'particles', 'globe', 'code', 'image', 'object'];
+export const SCENE_TYPES = [
+  'title',
+  'statement',
+  'quote',
+  'bullets',
+  'number',
+  'bars',
+  'line',
+  'flow',
+  'compare',
+  'network',
+  'particles',
+  'globe',
+  'code',
+  'image',
+  'object',
+];
 const RUNTIME = path.join(ROOT, 'scenes', 'runtime.html');
 export const OBJECT_KINDS = ['build', 'cell', 'chip', 'phone', 'server', 'stack', 'coin', 'orb'];
 export const PART_SHAPES = ['box', 'rbox', 'cyl', 'sphere', 'cone', 'torus', 'disc', 'shell', 'tube'];
@@ -17,7 +33,7 @@ const nums = (v, n, lo, hi, dflt) => {
   const out = [];
   for (let i = 0; i < n; i++) {
     const x = Number(a[i]);
-    out.push(Number.isFinite(x) ? clamp(x, lo, hi) : dflt[i] ?? dflt[0]);
+    out.push(Number.isFinite(x) ? clamp(x, lo, hi) : (dflt[i] ?? dflt[0]));
   }
   return out;
 };
@@ -34,7 +50,12 @@ export function cleanParts(parts, duration, findings = []) {
     if (!raw || typeof raw !== 'object') continue;
     const p = { ...raw };
     if (!PART_SHAPES.includes(p.shape)) {
-      if (p.shape !== undefined) findings.push({ level: 'warn', code: 'part_shape', message: `Part shape "${p.shape}" is not in the kit; drawn as a box.` });
+      if (p.shape !== undefined)
+        findings.push({
+          level: 'warn',
+          code: 'part_shape',
+          message: `Part shape "${p.shape}" is not in the kit; drawn as a box.`,
+        });
       p.shape = 'box';
     }
     p.id = String(p.id || `part${out.length + 1}`).slice(0, 40);
@@ -43,11 +64,19 @@ export function cleanParts(parts, duration, findings = []) {
     p.size = p.shape === 'tube' ? nums(p.size, 1, 0.005, 0.5, [0.04]) : nums(p.size, 3, 0.01, 6, [1, 1, 1]);
     p.at = nums(p.at, 3, -6, 6, [0, 0, 0]);
     p.rot = nums(p.rot, 3, -360, 360, [0, 0, 0]);
-    if (p.shape === 'tube') p.points = (Array.isArray(p.points) ? p.points : []).slice(0, 16).map((q) => nums(q, 3, -6, 6, [0, 0, 0]));
-    if (p.shape === 'tube' && p.points.length < 2) { p.shape = 'box'; p.size = [0.1, 0.1, 0.1]; }
+    if (p.shape === 'tube')
+      p.points = (Array.isArray(p.points) ? p.points : []).slice(0, 16).map((q) => nums(q, 3, -6, 6, [0, 0, 0]));
+    if (p.shape === 'tube' && p.points.length < 2) {
+      p.shape = 'box';
+      p.size = [0.1, 0.1, 0.1];
+    }
     if (!PART_MATS.includes(p.mat)) p.mat = 'satin';
     if (p.color !== undefined && !/^#[0-9a-f]{6}$/i.test(String(p.color))) delete p.color;
-    for (const k of ['show', 'hide', 'glow', 'label_at']) { const t = time(p[k], duration); if (t === undefined) delete p[k]; else p[k] = round(t); }
+    for (const k of ['show', 'hide', 'glow', 'label_at']) {
+      const t = time(p[k], duration);
+      if (t === undefined) delete p[k];
+      else p[k] = round(t);
+    }
     if (p.move) {
       const to = nums(p.move.to ?? p.move, 3, -6, 6, [0, 0, 0]);
       const at = time(p.move.at, duration);
@@ -70,7 +99,11 @@ export function cleanFlows(flows, duration) {
     .map((f) => ({
       path: f.path.slice(0, 16).map((q) => nums(q, 3, -6, 6, [0, 0, 0])),
       ...(time(f.at, duration) === undefined ? {} : { at: round(time(f.at, duration)) }),
-      color: /^#[0-9a-f]{6}$/i.test(String(f.color)) ? f.color : f.color === 'hot' || f.color === 'cold' ? f.color : 'accent',
+      color: /^#[0-9a-f]{6}$/i.test(String(f.color))
+        ? f.color
+        : f.color === 'hot' || f.color === 'cold'
+          ? f.color
+          : 'accent',
       dots: clamp(Math.round(Number(f.dots) || 14), 2, 60),
       speed: clamp(Number(f.speed) || 0.5, 0.05, 3),
       wave: f.wave === true,
@@ -89,11 +122,17 @@ export function validateScenes(input, duration, media = {}, opts = {}) {
   const maxSeconds = Number(sc.max_seconds) > 0 ? Number(sc.max_seconds) : 9;
   const findings = [];
   const scenes = [];
-  const list = (Array.isArray(input) ? input : []).filter((s) => s && typeof s === 'object').sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+  const list = (Array.isArray(input) ? input : [])
+    .filter((s) => s && typeof s === 'object')
+    .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
   for (const raw of list) {
     const s = { ...raw };
     if (!SCENE_TYPES.includes(s.type)) {
-      findings.push({ level: 'warn', code: 'unknown_scene', message: `Scene type "${s.type}" is not in the kit; drawn as a statement.` });
+      findings.push({
+        level: 'warn',
+        code: 'unknown_scene',
+        message: `Scene type "${s.type}" is not in the kit; drawn as a statement.`,
+      });
       s.text = s.text || s.title || '';
       s.type = 'statement';
     }
@@ -101,14 +140,22 @@ export function validateScenes(input, duration, media = {}, opts = {}) {
       if (!OBJECT_KINDS.includes(s.kind)) s.kind = Array.isArray(s.parts) && s.parts.length ? 'build' : 'chip';
       if (s.kind === 'build') {
         s.parts = cleanParts(s.parts, duration, findings);
-        if (!s.parts.length) { s.kind = 'orb'; findings.push({ level: 'warn', code: 'build_empty', message: `The built object at ${s.at}s has no parts; drawn as an orb.` }); }
+        if (!s.parts.length) {
+          s.kind = 'orb';
+          findings.push({
+            level: 'warn',
+            code: 'build_empty',
+            message: `The built object at ${s.at}s has no parts; drawn as an orb.`,
+          });
+        }
         s.flows = cleanFlows(s.flows, duration);
       }
       if (s.kind === 'cell') {
         s.count = clamp(Math.round(Number(s.count) || 160), 20, 400);
         if (!['jostle', 'spin', 'boil'].includes(s.mode)) s.mode = 'jostle';
         const h = time(s.heat, duration);
-        if (h === undefined) delete s.heat; else s.heat = round(h);
+        if (h === undefined) delete s.heat;
+        else s.heat = round(h);
       }
       if (!PLACES.includes(s.place)) delete s.place;
       // A model or a magnified view says so on screen: honest scale (off with "tag": false).
@@ -118,8 +165,12 @@ export function validateScenes(input, duration, media = {}, opts = {}) {
     }
     if (s.type === 'image') {
       const m = media[s.src];
-      if (!m || m.kind !== 'image') {
-        findings.push({ level: 'warn', code: 'scene_image', message: `Scene picture "${s.src}" is not in the project's media; drawn as text.` });
+      if (m?.kind !== 'image') {
+        findings.push({
+          level: 'warn',
+          code: 'scene_image',
+          message: `Scene picture "${s.src}" is not in the project's media; drawn as text.`,
+        });
         s.type = 'statement';
         s.text = s.label || s.text || '';
       }
@@ -134,11 +185,32 @@ export function validateScenes(input, duration, media = {}, opts = {}) {
     s.dur = round(Math.max(0.5, end - s.at));
     s.at = round(s.at);
   });
-  const text = (s) => [s.text, s.title, s.sub, s.caption, s.label, ...(s.items || []).map((i) => (typeof i === 'string' ? i : i.label)), ...(s.steps || [])].filter(Boolean).join(' ');
+  const text = (s) =>
+    [
+      s.text,
+      s.title,
+      s.sub,
+      s.caption,
+      s.label,
+      ...(s.items || []).map((i) => (typeof i === 'string' ? i : i.label)),
+      ...(s.steps || []),
+    ]
+      .filter(Boolean)
+      .join(' ');
   for (const s of scenes) {
     const n = text(s).split(/\s+/).filter(Boolean).length;
-    if (n > maxWords) findings.push({ level: 'warn', code: 'too_much_text', message: `The ${s.type} scene at ${s.at}s writes ${n} words. Show it, do not write it.` });
-    if (s.dur > maxSeconds) findings.push({ level: 'warn', code: 'scene_too_long', message: `The ${s.type} scene at ${s.at}s holds for ${s.dur}s. Split it or add a second picture.` });
+    if (n > maxWords)
+      findings.push({
+        level: 'warn',
+        code: 'too_much_text',
+        message: `The ${s.type} scene at ${s.at}s writes ${n} words. Show it, do not write it.`,
+      });
+    if (s.dur > maxSeconds)
+      findings.push({
+        level: 'warn',
+        code: 'scene_too_long',
+        message: `The ${s.type} scene at ${s.at}s holds for ${s.dur}s. Split it or add a second picture.`,
+      });
   }
   // The camera: each real thing gets a framing and one motivated move from its beat (src/direct.js).
   const shots = direct(scenes, sc.camera);
@@ -175,12 +247,23 @@ export async function renderScenes(scenes, ctx, opts = {}) {
     theme: st.scenes?.theme || {},
     // Keep clear of the caption band when captions are on.
     safe: st.scenes?.safe || safeArea(ctx.format, st.captions),
-    scenes: scenes.map((s) => (s.type === 'image' ? { ...s, url: pathToFileURL(path.resolve(ctx.projectDir, ctx.media[s.src].rel)).href } : s)),
+    scenes: scenes.map((s) =>
+      s.type === 'image' ? { ...s, url: pathToFileURL(path.resolve(ctx.projectDir, ctx.media[s.src].rel)).href } : s
+    ),
   };
   const logo = st.brand?.logo && ctx.media[st.brand.logo];
   if (logo) data.logo = pathToFileURL(path.resolve(ctx.projectDir, logo.rel)).href;
   ensureDir(path.dirname(ctx.out));
-  return recordPage(RUNTIME, { width: data.width, height: data.height, fps: ctx.draft ? Math.min(24, ctx.format.fps) : ctx.format.fps, duration: ctx.duration, out: ctx.out, data, onProgress: opts.onProgress, signal: opts.signal });
+  return recordPage(RUNTIME, {
+    width: data.width,
+    height: data.height,
+    fps: ctx.draft ? Math.min(24, ctx.format.fps) : ctx.format.fps,
+    duration: ctx.duration,
+    out: ctx.out,
+    data,
+    onProgress: opts.onProgress,
+    signal: opts.signal,
+  });
 }
 
 /** Record any page that defines window.__seek(seconds): a three.js scene, an SVG animation, anything a browser can draw. */

@@ -7,7 +7,10 @@ import { buildCaptions, outputWords } from './plan.js';
 import { ensureDir } from './util.js';
 
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
-const f = (n) => Number(n).toFixed(4).replace(/\.?0+$/, '') || '0';
+const f = (n) =>
+  Number(n)
+    .toFixed(4)
+    .replace(/\.?0+$/, '') || '0';
 
 /** Scale-and-crop numbers so a source fills the frame at a zoom, looking at a focus point. */
 function cover(src, W, H, zoom) {
@@ -49,7 +52,8 @@ function clipAudio(i, clip, src) {
   const dur = clip.t1 - clip.t0;
   const fade = Math.min(0.03, dur / 4);
   const tail = `afade=t=in:st=0:d=${f(fade)},afade=t=out:st=${f(dur - fade)}:d=${f(fade)}[a${i}]`;
-  if (!src.hasAudio || src.kind === 'image') return `anullsrc=r=48000:cl=stereo,atrim=0:${f(dur)},asetpts=PTS-STARTPTS[a${i}]`;
+  if (!src.hasAudio || src.kind === 'image')
+    return `anullsrc=r=48000:cl=stereo,atrim=0:${f(dur)},asetpts=PTS-STARTPTS[a${i}]`;
   return `[${i}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS,volume=${f(clip.volume)},apad,atrim=0:${f(dur)},${tail}`;
 }
 
@@ -70,7 +74,8 @@ export function buildRender(edit, ctx) {
   edit.clips.forEach((clip, i) => {
     const src = ctx.sources[clip.src];
     const dur = clip.t1 - clip.t0;
-    if (src.kind === 'image') inputs.push('-loop', '1', '-framerate', String(fps), '-t', f(dur + 0.2), '-i', abs(clip.src));
+    if (src.kind === 'image')
+      inputs.push('-loop', '1', '-framerate', String(fps), '-t', f(dur + 0.2), '-i', abs(clip.src));
     else inputs.push('-ss', f(clip.in), '-t', f(dur + 0.25), '-i', abs(clip.src));
     graph.push(clipVideo(i, clip, src, W, H, fps));
     ag.push(clipAudio(i, clip, src));
@@ -84,7 +89,8 @@ export function buildRender(edit, ctx) {
   edit.overlays.forEach((o, k) => {
     const src = ctx.sources[o.src];
     const idx = next++;
-    if (src.kind === 'image') inputs.push('-loop', '1', '-framerate', String(fps), '-t', f(o.dur + 0.2), '-i', abs(o.src));
+    if (src.kind === 'image')
+      inputs.push('-loop', '1', '-framerate', String(fps), '-t', f(o.dur + 0.2), '-i', abs(o.src));
     else inputs.push('-ss', f(o.in), '-t', f(o.dur + 0.25), '-i', abs(o.src));
     let bw = W;
     let bh = H;
@@ -112,7 +118,9 @@ export function buildRender(edit, ctx) {
       `[${idx}:v]fps=${fps},setpts=PTS-STARTPTS,scale=${sw}:${sh}:flags=lanczos,${crop},setsar=1,trim=0:${f(o.dur)},format=yuva420p,` +
         `fade=t=in:st=0:d=${f(fade)}:alpha=1,fade=t=out:st=${f(o.dur - fade)}:d=${f(fade)}:alpha=1,setpts=PTS+${f(o.at)}/TB[ov${k}]`
     );
-    graph.push(`[${v}][ov${k}]overlay=${pos}:enable='between(t,${f(o.at)},${f(o.at + o.dur)})':eof_action=pass[vo${k}]`);
+    graph.push(
+      `[${v}][ov${k}]overlay=${pos}:enable='between(t,${f(o.at)},${f(o.at + o.dur)})':eof_action=pass[vo${k}]`
+    );
     v = `vo${k}`;
   });
 
@@ -124,10 +132,18 @@ export function buildRender(edit, ctx) {
     assName = 'captions.ass';
     fs.writeFileSync(
       path.join(ensureDir(ctx.outDir), assName),
-      buildAss({ width: edit.format.width, height: edit.format.height, captions, titles: edit.titles, style: ctx.style })
+      buildAss({
+        width: edit.format.width,
+        height: edit.format.height,
+        captions,
+        titles: edit.titles,
+        style: ctx.style,
+      })
     );
     const fontsDir = path.join(ctx.projectDir, 'fonts');
-    const fonts = fs.existsSync(fontsDir) ? `:fontsdir='${path.relative(ctx.outDir, fontsDir).replace(/\\/g, '/')}'` : '';
+    const fonts = fs.existsSync(fontsDir)
+      ? `:fontsdir='${path.relative(ctx.outDir, fontsDir).replace(/\\/g, '/')}'`
+      : '';
     graph.push(`[${v}]ass=${assName}${fonts}[vsub]`);
     v = 'vsub';
   }
@@ -139,7 +155,9 @@ export function buildRender(edit, ctx) {
   if (edit.voice) {
     const idx = next++;
     inputs.push('-i', abs(edit.voice.src));
-    ag.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${f(edit.voice.gain_db)}dB,adelay=${Math.round(edit.voice.at * 1000)}:all=1,apad,atrim=0:${f(edit.duration)}[nar]`);
+    ag.push(
+      `[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${f(edit.voice.gain_db)}dB,adelay=${Math.round(edit.voice.at * 1000)}:all=1,apad,atrim=0:${f(edit.duration)}[nar]`
+    );
     ag.push(`[acat][nar]amix=inputs=2:duration=first:normalize=0:dropout_transition=0[spoken]`);
     a = 'spoken';
   }
@@ -162,14 +180,28 @@ export function buildRender(edit, ctx) {
     const idx = next++;
     inputs.push('-i', abs(s.src));
     const ms = Math.round(s.at * 1000);
-    ag.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${f(s.gain_db)}dB,adelay=${ms}:all=1[sfx${k}]`);
+    ag.push(
+      `[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${f(s.gain_db)}dB,adelay=${ms}:all=1[sfx${k}]`
+    );
     mix.push(`sfx${k}`);
   });
   if (mix.length) {
-    ag.push(`[${a}]${mix.map((m) => `[${m}]`).join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0:dropout_transition=0[amixed]`);
+    ag.push(
+      `[${a}]${mix.map((m) => `[${m}]`).join('')}amix=inputs=${mix.length + 1}:duration=first:normalize=0:dropout_transition=0[amixed]`
+    );
     a = 'amixed';
   }
-  return { inputs, graph: graph.join(';\n'), audioGraph: ag.join(';\n'), audioLabel: a, captions, words, width: W, height: H, assName };
+  return {
+    inputs,
+    graph: graph.join(';\n'),
+    audioGraph: ag.join(';\n'),
+    audioLabel: a,
+    captions,
+    words,
+    width: W,
+    height: H,
+    assName,
+  };
 }
 
 /** Render a plan. Returns { file, captions }. */
@@ -177,7 +209,8 @@ export async function render(edit, ctx, opts = {}) {
   ensureDir(ctx.outDir);
   const built = buildRender(edit, ctx);
   const ver = await ffmpegVersion();
-  if (built.assName && !ver.ass) throw new Error('This ffmpeg build has no subtitle support (libass). Install a full build, or turn captions off.');
+  if (built.assName && !ver.ass)
+    throw new Error('This ffmpeg build has no subtitle support (libass). Install a full build, or turn captions off.');
   const au = ctx.style.audio;
   const target = `I=${f(au.target_lufs)}:TP=${f(au.true_peak)}:LRA=11`;
   const scriptArg = (name) => (ver.major >= 7 ? ['-/filter_complex', name] : ['-filter_complex_script', name]);
@@ -185,12 +218,18 @@ export async function render(edit, ctx, opts = {}) {
   // One-pass loudnorm drops into a "dynamic" mode on peaky voices and lands about 1 dB low.
   let norm = `loudnorm=${target}`;
   const measure = async (chain) => {
-    fs.writeFileSync(path.join(ctx.outDir, 'graph-audio.txt'), `${built.audioGraph};\n[${built.audioLabel}]${chain}loudnorm=${target}:print_format=json[aout]`);
-    const pass = await ffmpeg([...built.inputs, ...scriptArg('graph-audio.txt'), '-map', '[aout]', '-t', f(edit.duration), '-f', 'null', '-'], { cwd: ctx.outDir, signal: opts.signal });
+    fs.writeFileSync(
+      path.join(ctx.outDir, 'graph-audio.txt'),
+      `${built.audioGraph};\n[${built.audioLabel}]${chain}loudnorm=${target}:print_format=json[aout]`
+    );
+    const pass = await ffmpeg(
+      [...built.inputs, ...scriptArg('graph-audio.txt'), '-map', '[aout]', '-t', f(edit.duration), '-f', 'null', '-'],
+      { cwd: ctx.outDir, signal: opts.signal }
+    );
     return Number(JSON.parse(pass.err.slice(pass.err.lastIndexOf('{'), pass.err.lastIndexOf('}') + 1)).input_i);
   };
   try {
-    const ceiling = Math.pow(10, (au.true_peak - 0.5) / 20).toFixed(4);
+    const ceiling = (10 ** ((au.true_peak - 0.5) / 20)).toFixed(4);
     const chain = (g) => `volume=${f(g)}dB,alimiter=limit=${ceiling}:attack=5:release=80:level=false`;
     const raw = await measure('');
     if (Number.isFinite(raw) && raw > -70) {
@@ -208,20 +247,41 @@ export async function render(edit, ctx, opts = {}) {
     if (opts.signal?.aborted) throw err;
     // Measuring failed: fall back to one-pass levelling, which is close but less exact.
   }
-  fs.writeFileSync(path.join(ctx.outDir, 'graph.txt'), `${built.graph};
+  fs.writeFileSync(
+    path.join(ctx.outDir, 'graph.txt'),
+    `${built.graph};
 ${built.audioGraph};
-[${built.audioLabel}]${norm},aresample=48000[aout]`);
+[${built.audioLabel}]${norm},aresample=48000[aout]`
+  );
   const outName = opts.name || (ctx.draft ? 'draft.mp4' : 'final.mp4');
   const tmpName = `.${outName}.part.mp4`;
   const args = [
     ...built.inputs,
     ...scriptArg('graph.txt'),
-    '-map', '[vout]', '-map', '[aout]',
-    '-t', f(edit.duration),
-    '-c:v', 'libx264', '-preset', ctx.draft ? 'veryfast' : 'medium', '-crf', ctx.draft ? '27' : '18',
-    '-pix_fmt', 'yuv420p', '-r', String(edit.format.fps),
-    '-c:a', 'aac', '-b:a', ctx.draft ? '128k' : '192k', '-ar', '48000',
-    '-movflags', '+faststart',
+    '-map',
+    '[vout]',
+    '-map',
+    '[aout]',
+    '-t',
+    f(edit.duration),
+    '-c:v',
+    'libx264',
+    '-preset',
+    ctx.draft ? 'veryfast' : 'medium',
+    '-crf',
+    ctx.draft ? '27' : '18',
+    '-pix_fmt',
+    'yuv420p',
+    '-r',
+    String(edit.format.fps),
+    '-c:a',
+    'aac',
+    '-b:a',
+    ctx.draft ? '128k' : '192k',
+    '-ar',
+    '48000',
+    '-movflags',
+    '+faststart',
     tmpName,
   ];
   await ffmpeg(args, { cwd: ctx.outDir, total: edit.duration, onProgress: opts.onProgress, signal: opts.signal });

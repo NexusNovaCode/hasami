@@ -34,11 +34,14 @@
     "AGENTS.md",
     "README.md",
     "LICENSE",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "!docs/media"
   ],
   "scripts": {
     "start": "node bin/hasami.js",
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "biome check .",
+    "format": "biome format --write ."
   },
   "keywords": [
     "video",
@@ -50,5 +53,8 @@
     "codex",
     "captions",
     "vibe-editing"
-  ]
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10"
+  }
 }

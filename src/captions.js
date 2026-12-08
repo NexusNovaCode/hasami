@@ -2,9 +2,14 @@
 import { IS_WIN } from './util.js';
 
 function assColor(hex, alpha = 0) {
-  const m = String(hex || '#FFFFFF').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  const m = String(hex || '#FFFFFF')
+    .replace('#', '')
+    .match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
   const [r, g, b] = m ? [m[1], m[2], m[3]] : ['FF', 'FF', 'FF'];
-  const a = Math.round(alpha * 255).toString(16).padStart(2, '0').toUpperCase();
+  const a = Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, '0')
+    .toUpperCase();
   return `&H${a}${b}${g}${r}`.toUpperCase();
 }
 
@@ -66,14 +71,15 @@ export function buildAss({ width, height, captions = [], titles = [], style }) {
   for (const cap of captions) {
     const fade = Math.min(90, Math.round((cap.dur * 1000) / 4));
     const pop = c.pop === false ? '' : `\\fscx92\\fscy92\\t(0,110,\\fscx100\\fscy100)`;
-    const body = cap.parts
-      .map((p) => (p.emph ? `{\\c${accent}&}${esc(p.text)}{\\c${base}&}` : esc(p.text)))
-      .join(' ');
-    lines.push(`Dialogue: 1,${assTime(cap.at)},${assTime(cap.at + cap.dur)},Cap,,0,0,0,,{\\fad(${fade},${Math.min(60, fade)})${pop}}${body}`);
+    const body = cap.parts.map((p) => (p.emph ? `{\\c${accent}&}${esc(p.text)}{\\c${base}&}` : esc(p.text))).join(' ');
+    lines.push(
+      `Dialogue: 1,${assTime(cap.at)},${assTime(cap.at + cap.dur)},Cap,,0,0,0,,{\\fad(${fade},${Math.min(60, fade)})${pop}}${body}`
+    );
   }
   for (const ti of titles) {
     const an = ti.pos === 'center' ? 5 : ti.pos === 'bottom' ? 2 : 8;
-    const mv = ti.pos === 'bottom' ? Math.round(height * 0.2) : ti.pos === 'center' ? 0 : Math.round(height * (t.y ?? 0.15));
+    const mv =
+      ti.pos === 'bottom' ? Math.round(height * 0.2) : ti.pos === 'center' ? 0 : Math.round(height * (t.y ?? 0.15));
     lines.push(
       `Dialogue: 2,${assTime(ti.at)},${assTime(ti.at + ti.dur)},Title,,0,0,${mv},,{\\an${an}\\fad(140,140)\\blur0.4}${esc(ti.text)}`
     );

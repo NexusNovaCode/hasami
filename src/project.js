@@ -3,7 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { probe } from './ffmpeg.js';
 import { mergeStyle } from './plan.js';
-import { ROOT, copyDir, ensureDir, exists, home, inside, nowIso, readJson, readText, safeName, slug, writeJson } from './util.js';
+import {
+  copyDir,
+  ensureDir,
+  exists,
+  home,
+  inside,
+  nowIso,
+  ROOT,
+  readJson,
+  readText,
+  safeName,
+  slug,
+  writeJson,
+} from './util.js';
 
 export const projectsDir = () => ensureDir(path.join(home(), 'projects'));
 export const userStylesDir = () => ensureDir(path.join(home(), 'styles'));
@@ -19,7 +32,11 @@ export function resolveProject(ref) {
   if (ref) tries.push(path.resolve(ref), path.join(projectsDir(), ref));
   else tries.push(process.cwd());
   for (const dir of tries) if (isProject(dir)) return dir;
-  throw new Error(ref ? `No project found at "${ref}".` : 'This folder is not a Hasami project. Pass --project <folder or name>, or run "hasami new <name>".');
+  throw new Error(
+    ref
+      ? `No project found at "${ref}".`
+      : 'This folder is not a Hasami project. Pass --project <folder or name>, or run "hasami new <name>".'
+  );
 }
 
 export function listProjects() {
@@ -41,13 +58,24 @@ export function summary(dir) {
 
 export function listStyles() {
   const out = [];
-  for (const [root, origin] of [[userStylesDir(), 'yours'], [starterStylesDir(), 'starter']]) {
+  for (const [root, origin] of [
+    [userStylesDir(), 'yours'],
+    [starterStylesDir(), 'starter'],
+  ]) {
     if (!exists(root)) continue;
     for (const d of fs.readdirSync(root, { withFileTypes: true })) {
       if (!d.isDirectory() || !exists(path.join(root, d.name, 'style.json'))) continue;
       if (out.some((s) => s.id === d.name)) continue;
       const json = readJson(path.join(root, d.name, 'style.json'), {});
-      out.push({ id: d.name, origin, dir: path.join(root, d.name), title: json.title || d.name, summary: json.summary || '', format: json.format || null, locked: Boolean(json.locked) });
+      out.push({
+        id: d.name,
+        origin,
+        dir: path.join(root, d.name),
+        title: json.title || d.name,
+        summary: json.summary || '',
+        format: json.format || null,
+        locked: Boolean(json.locked),
+      });
     }
   }
   return out;
@@ -77,9 +105,14 @@ export function addLesson(projectDir, { said, rule, check }) {
   const file = path.join(projectDir, 'style', 'LESSONS.md');
   let text = readText(file);
   if (!text.trim()) {
-    text = '# Lessons\n\nEvery note becomes a rule, so it is never given twice.\n\n| Date | What was said | The rule | How to check it |\n| --- | --- | --- | --- |\n';
+    text =
+      '# Lessons\n\nEvery note becomes a rule, so it is never given twice.\n\n| Date | What was said | The rule | How to check it |\n| --- | --- | --- | --- |\n';
   }
-  const cell = (s) => String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+  const cell = (s) =>
+    String(s || '')
+      .replace(/\|/g, '/')
+      .replace(/\s+/g, ' ')
+      .trim();
   text = text.trimEnd() + `\n| ${nowIso().slice(0, 10)} | ${cell(said)} | ${cell(rule)} | ${cell(check)} |\n`;
   fs.writeFileSync(file, text);
 }
@@ -109,7 +142,13 @@ export function createProject({ name, style = 'talking-head-short', brief = '', 
   if (!src) throw new Error(`Unknown style "${style}". See "hasami styles".`);
   for (const sub of ['media', 'transcripts', 'versions', 'references']) ensureDir(path.join(target, sub));
   copyDir(src.dir, path.join(target, 'style'));
-  writeJson(path.join(target, 'project.json'), { name: name || id, created: nowIso(), updated: nowIso(), style, brief });
+  writeJson(path.join(target, 'project.json'), {
+    name: name || id,
+    created: nowIso(),
+    updated: nowIso(),
+    style,
+    brief,
+  });
   writeJson(path.join(target, 'notes.json'), []);
   writeJson(path.join(target, 'chat.json'), []);
   return target;
@@ -174,7 +213,11 @@ export async function loadMedia(projectDir) {
     }
     out[name] = { ...cache[name], rel: `media/${name}`, size: st.size };
   }
-  for (const k of Object.keys(cache)) if (!out[k]) { delete cache[k]; dirty = true; }
+  for (const k of Object.keys(cache))
+    if (!out[k]) {
+      delete cache[k];
+      dirty = true;
+    }
   if (dirty) writeJson(cacheFile, cache);
   return out;
 }
@@ -229,7 +272,8 @@ export function newVersion(projectDir, edit, meta = {}) {
 export function loadVersion(projectDir, id) {
   const versions = listVersions(projectDir);
   const v = id ? versions.find((x) => x.id === id) : versions.at(-1);
-  if (!v) throw new Error(id ? `No version ${id} in this project.` : 'This project has no cut yet. Run "hasami cut" first.');
+  if (!v)
+    throw new Error(id ? `No version ${id} in this project.` : 'This project has no cut yet. Run "hasami cut" first.');
   return { ...v, edit: readJson(path.join(v.dir, 'edit.json')), check: readJson(path.join(v.dir, 'check.json'), null) };
 }
 
@@ -239,14 +283,31 @@ export function loadNotes(projectDir) {
   return readJson(path.join(projectDir, 'notes.json'), []);
 }
 
-export function addNote(projectDir, { text, t = null, version = null, scope = 'video', range = null, region = null, kind = 'note' }) {
+export function addNote(
+  projectDir,
+  { text, t = null, version = null, scope = 'video', range = null, region = null, kind = 'note' }
+) {
   const notes = loadNotes(projectDir);
   const note = {
     id: `n${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
-    text: String(text || '').trim().slice(0, 2000) || (kind === 'love' ? 'I love this. Keep it, and do more like it.' : kind === 'dislike' ? 'I do not like this.' : ''),
+    text:
+      String(text || '')
+        .trim()
+        .slice(0, 2000) ||
+      (kind === 'love'
+        ? 'I love this. Keep it, and do more like it.'
+        : kind === 'dislike'
+          ? 'I do not like this.'
+          : ''),
     kind: ['love', 'dislike'].includes(kind) ? kind : 'note',
-    range: Array.isArray(range) && range.length === 2 && Number(range[1]) > Number(range[0]) ? [Math.max(0, Number(range[0])), Number(range[1])] : null,
-    region: Array.isArray(region) && region.length === 4 && region.every((n) => Number.isFinite(Number(n))) ? region.map((n) => Math.min(1, Math.max(0, Number(n)))) : null,
+    range:
+      Array.isArray(range) && range.length === 2 && Number(range[1]) > Number(range[0])
+        ? [Math.max(0, Number(range[0])), Number(range[1])]
+        : null,
+    region:
+      Array.isArray(region) && region.length === 4 && region.every((n) => Number.isFinite(Number(n)))
+        ? region.map((n) => Math.min(1, Math.max(0, Number(n))))
+        : null,
     t: t === null || t === undefined || t === '' ? null : Math.max(0, Number(t) || 0),
     version,
     scope: scope === 'style' ? 'style' : 'video',

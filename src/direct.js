@@ -9,7 +9,12 @@
 
 export const SIZES = ['wide', 'medium', 'close', 'insert'];
 export const MOVES = ['push', 'pull', 'arc', 'truck', 'crane', 'drop', 'tilt', 'hold'];
-export const PACES = { quick: { land: 0.7, amount: 1.15 }, normal: { land: 0.85, amount: 1 }, slow: { land: 1, amount: 0.75 }, calm: { land: 0.6, amount: 0.6 } };
+export const PACES = {
+  quick: { land: 0.7, amount: 1.15 },
+  normal: { land: 0.85, amount: 1 },
+  slow: { land: 1, amount: 0.75 },
+  calm: { land: 0.6, amount: 0.6 },
+};
 
 // What each beat of an explanation asks of the camera, first choice first.
 export const ROLES = {
@@ -43,7 +48,8 @@ export function roleOf(s, i, n, roles = ROLES) {
   if (i === 0) return 'hook';
   if (i === n - 1) return 'payoff';
   if (s.type === 'object' && s.kind === 'cell') return 'macro';
-  if (s.type === 'object' && (s.parts || []).some((p) => p && p.label)) return (s.parts || []).some((p) => p && (p.hide != null || p.move)) ? 'inside' : 'detail';
+  if (s.type === 'object' && (s.parts || []).some((p) => p?.label))
+    return (s.parts || []).some((p) => p && (p.hide != null || p.move)) ? 'inside' : 'detail';
   if (s.type === 'object' && (s.flows || []).length) return 'flow';
   if (s.type === 'bars') return 'measure';
   if (s.type === 'network') return 'flow';
@@ -73,8 +79,14 @@ export function cameraOptions(camera) {
     if (!v || typeof v !== 'object') continue;
     const base = roles[k] || ROLES.explain;
     roles[k] = {
-      sizes: Array.isArray(v.sizes) && v.sizes.filter((z) => SIZES.includes(z)).length ? v.sizes.filter((z) => SIZES.includes(z)) : base.sizes,
-      moves: Array.isArray(v.moves) && v.moves.filter((m) => MOVES.includes(m)).length ? v.moves.filter((m) => MOVES.includes(m)) : base.moves,
+      sizes:
+        Array.isArray(v.sizes) && v.sizes.filter((z) => SIZES.includes(z)).length
+          ? v.sizes.filter((z) => SIZES.includes(z))
+          : base.sizes,
+      moves:
+        Array.isArray(v.moves) && v.moves.filter((m) => MOVES.includes(m)).length
+          ? v.moves.filter((m) => MOVES.includes(m))
+          : base.moves,
       el: Number.isFinite(Number(v.el)) ? Number(v.el) : base.el,
       pace: PACES[v.pace] ? v.pace : base.pace,
     };
@@ -109,7 +121,7 @@ export function direct(scenes, camera) {
     const pace = given.pace && PACES[given.pace] ? given.pace : dur < QUICK_SHOT ? 'quick' : rule.pace;
     // Never the same move as the shot before (two cuts on one move read as one long repeated shot).
     const lastMove = recent.at(-1);
-    let move = MOVES.includes(given.move) ? given.move : rule.moves.find((m) => m !== lastMove) || rule.moves[0];
+    const move = MOVES.includes(given.move) ? given.move : rule.moves.find((m) => m !== lastMove) || rule.moves[0];
     let size = SIZES.includes(given.size) ? given.size : rule.sizes[0];
     // Alternate the side of the subject the camera starts on, inside the line (never past 70 degrees).
     side = -side;
@@ -118,7 +130,9 @@ export function direct(scenes, camera) {
     const here = { subject, size, az, move };
     if (!Number.isFinite(Number(given.az)) && sameFraming(prev, here, opt.minTurn)) {
       // The 30-degree rule: change the size by a step if the beat allows it, else turn 40 degrees more.
-      const other = rule.sizes.find((z) => z !== prev.size) || SIZES.find((z) => Math.abs(SIZES.indexOf(z) - SIZES.indexOf(prev.size)) === 1);
+      const other =
+        rule.sizes.find((z) => z !== prev.size) ||
+        SIZES.find((z) => Math.abs(SIZES.indexOf(z) - SIZES.indexOf(prev.size)) === 1);
       if (!SIZES.includes(given.size) && other) size = other;
       else az = angle(prev.az + (prev.az >= 0 ? -1 : 1) * (opt.minTurn + 10));
     }
@@ -144,18 +158,39 @@ export function checkShots(scenes, opts = {}) {
     const s = scenes[i];
     const subject = subjectOf(s);
     const here = subject && s.view ? { subject, size: s.view.size, az: Number(s.view.az) || 0 } : null;
-    if (sameFraming(prev, here, minTurn)) findings.push({ level: 'warn', code: 'same_framing', message: `The scenes at ${scenes[i - 1].at}s and ${s.at}s frame the same thing the same way. Change the size or turn the camera 30 degrees.` });
+    if (sameFraming(prev, here, minTurn))
+      findings.push({
+        level: 'warn',
+        code: 'same_framing',
+        message: `The scenes at ${scenes[i - 1].at}s and ${s.at}s frame the same thing the same way. Change the size or turn the camera 30 degrees.`,
+      });
     prev = here;
     if (i >= 2) {
       const m = [scenes[i - 2], scenes[i - 1], s].map((x) => x.view && subjectOf(x) && x.view.move);
-      if (m[0] && m[0] === m[1] && m[1] === m[2]) findings.push({ level: 'warn', code: 'same_move', message: `Three scenes in a row end at ${s.at}s with the same camera move (${m[0]}).` });
+      if (m[0] && m[0] === m[1] && m[1] === m[2])
+        findings.push({
+          level: 'warn',
+          code: 'same_move',
+          message: `Three scenes in a row end at ${s.at}s with the same camera move (${m[0]}).`,
+        });
     }
-    if (i >= 1 && scenes[i - 1].type === s.type && !(s.type === 'object' && scenes[i - 1].kind !== s.kind)) findings.push({ level: 'warn', code: 'same_type', message: `Two ${s.type} scenes in a row at ${s.at}s.` });
+    if (i >= 1 && scenes[i - 1].type === s.type && !(s.type === 'object' && scenes[i - 1].kind !== s.kind))
+      findings.push({ level: 'warn', code: 'same_type', message: `Two ${s.type} scenes in a row at ${s.at}s.` });
   }
   const total = scenes.reduce((a, s) => a + (Number(s.dur) || 0), 0) || 1;
   const plain = scenes.filter((s) => s.type === 'statement').reduce((a, s) => a + (Number(s.dur) || 0), 0);
-  if (plain / total > statementShare) findings.push({ level: 'warn', code: 'too_many_statements', message: `Plain statements fill ${Math.round((100 * plain) / total)}% of the video. Show more of it.` });
+  if (plain / total > statementShare)
+    findings.push({
+      level: 'warn',
+      code: 'too_many_statements',
+      message: `Plain statements fill ${Math.round((100 * plain) / total)}% of the video. Show more of it.`,
+    });
   const things = scenes.filter((s) => subjectOf(s)).reduce((a, s) => a + (Number(s.dur) || 0), 0);
-  if (scenes.length >= 4 && things / total < thingShare) findings.push({ level: 'warn', code: 'few_things', message: `Real things in the room fill only ${Math.round((100 * things) / total)}% of the video. Ask of each line what a camera would point at.` });
+  if (scenes.length >= 4 && things / total < thingShare)
+    findings.push({
+      level: 'warn',
+      code: 'few_things',
+      message: `Real things in the room fill only ${Math.round((100 * things) / total)}% of the video. Ask of each line what a camera would point at.`,
+    });
   return findings;
 }

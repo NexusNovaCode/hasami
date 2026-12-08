@@ -37,7 +37,9 @@ test('flags keep everything after the first =', () => {
 });
 
 test('a plan naming a built-in property as its source is refused, not crashed on', () => {
-  const media = { 'talk.mp4': { kind: 'video', duration: 30, width: 1920, height: 1080, hasAudio: true, rel: 'media/talk.mp4' } };
+  const media = {
+    'talk.mp4': { kind: 'video', duration: 30, width: 1920, height: 1080, hasAudio: true, rel: 'media/talk.mp4' },
+  };
   for (const src of ['constructor', 'toString', '__proto__']) {
     assert.doesNotThrow(() => validateEdit({ clips: [{ src, in: 0, out: 5 }] }, media));
   }

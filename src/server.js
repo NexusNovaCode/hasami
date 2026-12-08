@@ -1,24 +1,62 @@
 // The local app: a small web server on this computer only. No account, no upload, no cloud.
+
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { capabilities, registry, setupPrompt } from './capabilities.js';
 import { getConfig, setConfig, setSecret } from './config.js';
 import { ffmpegPath, ffmpegVersion, mediaKind } from './ffmpeg.js';
 import { appendChat, estimate, firstCut, learnStyle, rerender, revise } from './pipeline.js';
 import { buildCaptions, outputWords } from './plan.js';
-import { addNote, createProject, importMedia, isProject, listProjects, listStyles, listVersions, loadMedia, loadNotes, loadStyle, loadTranscripts, mediaTarget, projectsDir, saveStyleAs, saveStyleValues, summary, touch, updateNotes } from './project.js';
-import { PROVIDERS, activeProvider, detectProviders, listModels, testProvider } from './providers.js';
+import {
+  addNote,
+  createProject,
+  importMedia,
+  isProject,
+  listProjects,
+  listStyles,
+  listVersions,
+  loadMedia,
+  loadNotes,
+  loadStyle,
+  loadTranscripts,
+  mediaTarget,
+  projectsDir,
+  saveStyleAs,
+  saveStyleValues,
+  summary,
+  touch,
+  updateNotes,
+} from './project.js';
+import { activeProvider, detectProviders, listModels, PROVIDERS, testProvider } from './providers.js';
 import { addReference, listReferences } from './reference.js';
 import { loadTalk, talk } from './talk.js';
 import { transcriberStatus } from './transcribe.js';
-import { LOCAL_VOICES, chooseVoice, installLocalVoice, voiceOptions, voiceSample, voiceStatus } from './tts.js';
-import { IS_WIN, ROOT, clearWhichCache, exists, home, inside, readJson, readText, safeName } from './util.js';
+import { chooseVoice, installLocalVoice, LOCAL_VOICES, voiceOptions, voiceSample, voiceStatus } from './tts.js';
+import { clearWhichCache, exists, home, IS_WIN, inside, ROOT, readJson, readText, safeName } from './util.js';
 
 const UI = path.join(ROOT, 'ui');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp3': 'audio/mpeg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+};
 
 // One job at a time per project. Events are kept so a page that opens mid-job can catch up.
 const jobs = new Map();
@@ -30,7 +68,8 @@ function emitTo(id, event) {
   const job = jobs.get(id);
   const e = { ...event, at: Date.now() };
   if (job) {
-    if (e.step === 'render' && e.state === 'working' && !e.text) job.events = job.events.filter((x) => !(x.step === 'render' && x.state === 'working' && !x.text));
+    if (e.step === 'render' && e.state === 'working' && !e.text)
+      job.events = job.events.filter((x) => !(x.step === 'render' && x.state === 'working' && !x.text));
     job.events.push(e);
   }
   for (const res of listeners.get(id) || []) res.write(`data: ${JSON.stringify(e)}\n\n`);
@@ -53,21 +92,49 @@ function startJob(id, dir, action, body) {
     const last = versions.at(-1);
     const lastEdit = last ? readJson(path.join(last.dir, 'edit.json'), {}) : {};
     const meta = readJson(path.join(dir, 'project.json'), {});
-    const fromWords = Boolean(last?.scenes) || meta.made === 'from-words' || !fs.existsSync(path.join(dir, 'media')) || !fs.readdirSync(path.join(dir, 'media')).some((n) => mediaKind(n) === 'video' && !/^scenes-\d+\.mp4$/.test(n));
+    const fromWords =
+      Boolean(last?.scenes) ||
+      meta.made === 'from-words' ||
+      !fs.existsSync(path.join(dir, 'media')) ||
+      !fs.readdirSync(path.join(dir, 'media')).some((n) => mediaKind(n) === 'video' && !/^scenes-\d+\.mp4$/.test(n));
     const seconds = lastEdit.duration || 45;
-    const kind = action === 'final' ? 'final' : action === 'revise' ? 'revise' : !last && fromWords ? 'words' : action === 'render' ? 'final' : 'cut';
+    const kind =
+      action === 'final'
+        ? 'final'
+        : action === 'revise'
+          ? 'revise'
+          : !last && fromWords
+            ? 'words'
+            : action === 'render'
+              ? 'final'
+              : 'cut';
     job.eta = action === 'style' ? 60 : estimate(kind, seconds, fromWords);
   } catch {
     job.eta = null;
   }
-  emit({ step: 'start', state: 'working', action, eta: job.eta, text: { cut: 'Starting the first cut', revise: 'Starting the next version', render: 'Rendering', final: 'Rendering the final', style: 'Writing your style', setup: 'Setting up' }[action] || action });
+  emit({
+    step: 'start',
+    state: 'working',
+    action,
+    eta: job.eta,
+    text:
+      {
+        cut: 'Starting the first cut',
+        revise: 'Starting the next version',
+        render: 'Rendering',
+        final: 'Rendering the final',
+        style: 'Writing your style',
+        setup: 'Setting up',
+      }[action] || action,
+  });
   const work = async () => {
     if (action === 'setup') {
       // First run of a project: build the style from references if there are any, then cut.
       if (listReferences(dir).length && (await activeProvider())) await learnStyle(dir, emit, opts);
       return firstCut(dir, emit, opts);
     }
-    if (action === 'cut') return firstCut(dir, emit, { ...opts, brief: body.brief, model: body.ai === false ? false : undefined });
+    if (action === 'cut')
+      return firstCut(dir, emit, { ...opts, brief: body.brief, model: body.ai === false ? false : undefined });
     if (action === 'revise') return revise(dir, emit, { ...opts, message: body.message });
     if (action === 'render') return rerender(dir, emit, opts);
     if (action === 'final') return rerender(dir, emit, { ...opts, final: true });
@@ -77,7 +144,12 @@ function startJob(id, dir, action, body) {
   work()
     .catch((err) => {
       const stopped = controller.signal.aborted;
-      const text = stopped ? 'Stopped.' : String(err.message || err).split('\n').slice(0, 6).join('\n');
+      const text = stopped
+        ? 'Stopped.'
+        : String(err.message || err)
+            .split('\n')
+            .slice(0, 6)
+            .join('\n');
       if (!stopped) appendChat(dir, { role: 'editor', text: `That did not work: ${text}`, error: true });
       emit({ step: 'error', state: 'error', text });
     })
@@ -89,7 +161,12 @@ function startJob(id, dir, action, body) {
 
 function send(res, status, data, headers = {}) {
   const body = typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data);
-  res.writeHead(status, { 'content-type': typeof data === 'string' ? 'text/plain; charset=utf-8' : 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers });
+  res.writeHead(status, {
+    'content-type': typeof data === 'string' ? 'text/plain; charset=utf-8' : 'application/json',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    ...headers,
+  });
   res.end(body);
 }
 
@@ -140,12 +217,21 @@ function serveFile(req, res, file) {
   if (!st.isFile()) return send(res, 404, { error: 'Not found' });
   const type = MIME[path.extname(file).toLowerCase()] || 'application/octet-stream';
   const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
-  const base = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' };
+  const base = {
+    'content-type': type,
+    'accept-ranges': 'bytes',
+    'cache-control': 'no-cache',
+    'x-content-type-options': 'nosniff',
+  };
   if (range) {
     const start = range[1] ? Number(range[1]) : 0;
     const end = range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
     if (start > end || start >= st.size) return send(res, 416, '', { 'content-range': `bytes */${st.size}` });
-    res.writeHead(206, { ...base, 'content-range': `bytes ${start}-${end}/${st.size}`, 'content-length': end - start + 1 });
+    res.writeHead(206, {
+      ...base,
+      'content-range': `bytes ${start}-${end}/${st.size}`,
+      'content-length': end - start + 1,
+    });
     return fs.createReadStream(file, { start, end }).pipe(res);
   }
   res.writeHead(200, { ...base, 'content-length': st.size });
@@ -177,20 +263,42 @@ async function projectState(id, dir) {
     const edit = readJson(path.join(v.dir, 'edit.json'));
     const words = outputWords(edit, transcripts);
     const { dir: _d, ...meta } = v;
-    return { ...meta, edit, check: readJson(path.join(v.dir, 'check.json'), null), captions: buildCaptions(words, edit, style.values) };
+    return {
+      ...meta,
+      edit,
+      check: readJson(path.join(v.dir, 'check.json'), null),
+      captions: buildCaptions(words, edit, style.values),
+    };
   });
   const job = jobs.get(id);
   const { dir: _dir, ...meta } = summary(dir);
   return {
     ...meta,
     id,
-    media: Object.fromEntries(Object.entries(media).map(([k, m]) => [k, { kind: m.kind, duration: m.duration, width: m.width, height: m.height, hasAudio: m.hasAudio, size: m.size, transcript: Boolean(transcripts[k]), words: transcripts[k]?.words?.length || 0, error: m.error }])),
+    media: Object.fromEntries(
+      Object.entries(media).map(([k, m]) => [
+        k,
+        {
+          kind: m.kind,
+          duration: m.duration,
+          width: m.width,
+          height: m.height,
+          hasAudio: m.hasAudio,
+          size: m.size,
+          transcript: Boolean(transcripts[k]),
+          words: transcripts[k]?.words?.length || 0,
+          error: m.error,
+        },
+      ])
+    ),
     versions,
     notes: loadNotes(dir),
     chat: readJson(path.join(dir, 'chat.json'), []),
     style: { doc: style.doc, raw: style.raw, values: style.values, lessons: style.lessons },
     references: listReferences(dir).map(({ dir: _r, ...r }) => r),
-    job: job ? { running: job.running, action: job.action, events: job.events, eta: job.eta, started: job.started } : null,
+    job: job
+      ? { running: job.running, action: job.action, events: job.events, eta: job.eta, started: job.started }
+      : null,
   };
 }
 
@@ -233,16 +341,29 @@ async function route(req, res, url) {
       }
     }
     if (p.kind === 'api' && body.key) setSecret(p.key, String(body.key).trim());
-    if (p.kind === 'custom' && typeof body.command === 'string') setConfig({ custom: { command: body.command.trim().slice(0, 500) } });
-    if (body.model !== undefined) setConfig({ models: { ...(getConfig().models || {}), [p.id]: String(body.model).trim().slice(0, 120) } });
-    if (body.effort !== undefined) setConfig({ efforts: { ...(getConfig().efforts || {}), [p.id]: /^[a-z]{0,12}$/.test(String(body.effort)) ? String(body.effort) : '' } });
+    if (p.kind === 'custom' && typeof body.command === 'string')
+      setConfig({ custom: { command: body.command.trim().slice(0, 500) } });
+    if (body.model !== undefined)
+      setConfig({ models: { ...(getConfig().models || {}), [p.id]: String(body.model).trim().slice(0, 120) } });
+    if (body.effort !== undefined)
+      setConfig({
+        efforts: {
+          ...(getConfig().efforts || {}),
+          [p.id]: /^[a-z]{0,12}$/.test(String(body.effort)) ? String(body.effort) : '',
+        },
+      });
     setConfig({ provider: p.id });
     clearWhichCache();
     return send(res, 200, await appState());
   }
 
   if (parts[1] === 'voice') {
-    const state = () => ({ current: voiceStatus(), options: voiceOptions(), voices: LOCAL_VOICES, install: { running: voiceJob.running, text: voiceJob.text, progress: voiceJob.progress, error: voiceJob.error } });
+    const state = () => ({
+      current: voiceStatus(),
+      options: voiceOptions(),
+      voices: LOCAL_VOICES,
+      install: { running: voiceJob.running, text: voiceJob.text, progress: voiceJob.progress, error: voiceJob.error },
+    });
     if (method === 'GET' && parts[2] === 'sample.wav') {
       const file = path.join(home(), 'voice', 'sample.wav');
       return exists(file) ? serveFile(req, res, file) : send(res, 404, { error: 'Not found' });
@@ -256,18 +377,38 @@ async function route(req, res, url) {
       if (body.action === 'install') {
         if (!voiceJob.running) {
           Object.assign(voiceJob, { running: true, text: 'Starting', progress: null, error: null });
-          installLocalVoice({ emit: (e) => Object.assign(voiceJob, e.text ? { text: e.text } : {}, { progress: e.progress ?? (e.text ? null : voiceJob.progress) }) })
+          installLocalVoice({
+            emit: (e) =>
+              Object.assign(voiceJob, e.text ? { text: e.text } : {}, {
+                progress: e.progress ?? (e.text ? null : voiceJob.progress),
+              }),
+          })
             .then(() => Object.assign(voiceJob, { running: false, text: 'The voice is ready', progress: 1 }))
-            .catch((err) => Object.assign(voiceJob, { running: false, error: String(err.message || err).split('\n').slice(0, 3).join(' ') }));
+            .catch((err) =>
+              Object.assign(voiceJob, {
+                running: false,
+                error: String(err.message || err)
+                  .split('\n')
+                  .slice(0, 3)
+                  .join(' '),
+              })
+            );
         }
         return send(res, 200, state());
       }
-      if (body.engine || body.name || body.speed) chooseVoice({ engine: body.engine, name: body.name, speed: body.speed });
+      if (body.engine || body.name || body.speed)
+        chooseVoice({ engine: body.engine, name: body.name, speed: body.speed });
       if (body.action === 'sample') {
         try {
           await voiceSample();
         } catch (err) {
-          return send(res, 200, { ...state(), sampleError: String(err.message || err).split('\n').slice(0, 3).join(' ') });
+          return send(res, 200, {
+            ...state(),
+            sampleError: String(err.message || err)
+              .split('\n')
+              .slice(0, 3)
+              .join(' '),
+          });
         }
         return send(res, 200, { ...state(), sample: true });
       }
@@ -288,10 +429,19 @@ async function route(req, res, url) {
   }
 
   if (parts[1] === 'projects' && parts.length === 2) {
-    if (method === 'GET') return send(res, 200, listProjects().map(({ dir, ...p }) => p));
+    if (method === 'GET')
+      return send(
+        res,
+        200,
+        listProjects().map(({ dir, ...p }) => p)
+      );
     if (method === 'POST') {
       const body = await readBody(req);
-      const dir = createProject({ name: String(body.name || 'Untitled').slice(0, 80), style: body.style || 'talking-head-short', brief: String(body.brief || '').slice(0, 4000) });
+      const dir = createProject({
+        name: String(body.name || 'Untitled').slice(0, 80),
+        style: body.style || 'talking-head-short',
+        brief: String(body.brief || '').slice(0, 4000),
+      });
       return send(res, 200, { id: path.basename(dir) });
     }
   }
@@ -304,7 +454,11 @@ async function route(req, res, url) {
     if (!sub && method === 'GET') return send(res, 200, await projectState(id, dir));
 
     if (sub === 'events' && method === 'GET') {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+      });
       res.write('retry: 2000\n\n');
       if (!listeners.has(id)) listeners.set(id, new Set());
       listeners.get(id).add(res);
@@ -318,14 +472,16 @@ async function route(req, res, url) {
 
     if (sub === 'file' && method === 'GET') {
       const file = path.join(dir, ...parts.slice(4));
-      if (!inside(dir, file) || parts.slice(4).some((p) => p.startsWith('.') || p === 'secrets.json')) return send(res, 403, { error: 'Forbidden' });
+      if (!inside(dir, file) || parts.slice(4).some((p) => p.startsWith('.') || p === 'secrets.json'))
+        return send(res, 403, { error: 'Forbidden' });
       return serveFile(req, res, file);
     }
 
     if (sub === 'media') {
       if (method === 'PUT') {
         const name = url.searchParams.get('name') || 'upload';
-        if (mediaKind(name) === 'other') return send(res, 400, { error: `"${name}" is not a video, picture or sound file Hasami can use.` });
+        if (mediaKind(name) === 'other')
+          return send(res, 400, { error: `"${name}" is not a video, picture or sound file Hasami can use.` });
         const file = await saveStream(req, mediaTarget(dir, name));
         touch(dir);
         return send(res, 200, { name: path.basename(file) });
@@ -333,7 +489,8 @@ async function route(req, res, url) {
       if (method === 'POST') {
         const body = await readBody(req);
         const added = [];
-        for (const p of [].concat(body.paths || body.path || [])) added.push(path.basename(importMedia(dir, String(p).replace(/^"|"$/g, ''))));
+        for (const p of [].concat(body.paths || body.path || []))
+          added.push(path.basename(importMedia(dir, String(p).replace(/^"|"$/g, ''))));
         touch(dir);
         return send(res, 200, { added });
       }
@@ -376,7 +533,16 @@ async function route(req, res, url) {
       }
       if (method === 'PATCH' && parts[4]) {
         const body = await readBody(req);
-        updateNotes(dir, (n) => (n.id === parts[4] ? { ...n, ...(body.text ? { text: String(body.text).slice(0, 2000) } : {}), ...(body.scope ? { scope: body.scope === 'style' ? 'style' : 'video' } : {}), ...(body.status ? { status: body.status === 'open' ? 'open' : 'applied' } : {}) } : n));
+        updateNotes(dir, (n) =>
+          n.id === parts[4]
+            ? {
+                ...n,
+                ...(body.text ? { text: String(body.text).slice(0, 2000) } : {}),
+                ...(body.scope ? { scope: body.scope === 'style' ? 'style' : 'video' } : {}),
+                ...(body.status ? { status: body.status === 'open' ? 'open' : 'applied' } : {}),
+              }
+            : n
+        );
         return send(res, 200, { ok: true });
       }
     }
@@ -388,7 +554,13 @@ async function route(req, res, url) {
         try {
           return send(res, 200, await talk(dir, body.message));
         } catch (err) {
-          return send(res, 200, { error: String(err.message || err).split(/\r?\n/).slice(0, 4).join(' '), ...loadTalk(dir) });
+          return send(res, 200, {
+            error: String(err.message || err)
+              .split(/\r?\n/)
+              .slice(0, 4)
+              .join(' '),
+            ...loadTalk(dir),
+          });
         }
       }
     }
@@ -434,7 +606,9 @@ async function route(req, res, url) {
         child.once('spawn', () => resolve(true));
         child.unref();
       });
-      return ok ? send(res, 200, { ok: true }) : send(res, 500, { error: `Could not open the folder. It is here: ${dir}` });
+      return ok
+        ? send(res, 200, { ok: true })
+        : send(res, 500, { error: `Could not open the folder. It is here: ${dir}` });
     }
   }
   return send(res, 404, { error: 'Not found' });
@@ -451,10 +625,17 @@ export async function startServer({ port, open = true } = {}) {
       if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(host)) return send(res, 403, { error: 'Forbidden' });
       const origin = req.headers.origin;
       if (origin && origin !== `http://${host}`) return send(res, 403, { error: 'Forbidden' });
-      if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-hasami'] !== '1') return send(res, 403, { error: 'Forbidden' });
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.headers['x-hasami'] !== '1')
+        return send(res, 403, { error: 'Forbidden' });
       await route(req, res, new URL(req.url, `http://${host}`));
     } catch (err) {
-      if (!res.headersSent) send(res, err.status || 500, { error: String(err.message || err).split('\n').slice(0, 5).join('\n') });
+      if (!res.headersSent)
+        send(res, err.status || 500, {
+          error: String(err.message || err)
+            .split('\n')
+            .slice(0, 5)
+            .join('\n'),
+        });
       else res.end();
     }
   });
@@ -473,7 +654,11 @@ export async function startServer({ port, open = true } = {}) {
   const address = `http://localhost:${bound}`;
   console.log(`Hasami is running at ${address}\nYour projects and styles: ${home()}\nPress Ctrl+C to stop.`);
   if (open && !process.env.HASAMI_NO_OPEN) {
-    const cmd = IS_WIN ? ['cmd', ['/c', 'start', '', address]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]];
+    const cmd = IS_WIN
+      ? ['cmd', ['/c', 'start', '', address]]
+      : process.platform === 'darwin'
+        ? ['open', [address]]
+        : ['xdg-open', [address]];
     try {
       spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: true })
         .on('error', () => {}) // no browser opener here: the address is printed above

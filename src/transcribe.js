@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ffmpeg } from './ffmpeg.js';
 import { getSecret } from './config.js';
-import { ROOT, IS_WIN, run, which } from './util.js';
+import { ffmpeg } from './ffmpeg.js';
+import { IS_WIN, ROOT, run, which } from './util.js';
 
 const SCRIPT = path.join(ROOT, 'scripts', 'transcribe.py');
 
@@ -38,7 +38,8 @@ export async function transcriberStatus() {
   // Cloud transcription uploads audio, so it is never chosen just because a key exists (that key may be for chat).
   const cloud = String(process.env.HASAMI_TRANSCRIBER || '').toLowerCase();
   if (cloud === 'groq' && getSecret('GROQ_API_KEY')) return { ready: true, kind: 'groq', label: 'Groq Whisper API' };
-  if (cloud === 'openai' && getSecret('OPENAI_API_KEY')) return { ready: true, kind: 'openai', label: 'OpenAI Whisper API' };
+  if (cloud === 'openai' && getSecret('OPENAI_API_KEY'))
+    return { ready: true, kind: 'openai', label: 'OpenAI Whisper API' };
   return {
     ready: false,
     kind: 'none',
@@ -48,7 +49,10 @@ export async function transcriberStatus() {
 }
 
 async function extractAudio(mediaFile, format) {
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-')), format === 'mp3' ? 'audio.mp3' : 'audio.wav');
+  const out = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-')),
+    format === 'mp3' ? 'audio.mp3' : 'audio.wav'
+  );
   const codec = format === 'mp3' ? ['-c:a', 'libmp3lame', '-b:a', '48k'] : ['-c:a', 'pcm_s16le'];
   await ffmpeg(['-i', mediaFile, '-vn', '-ac', '1', '-ar', '16000', ...codec, out]);
   return out;
@@ -57,8 +61,16 @@ async function extractAudio(mediaFile, format) {
 async function viaApi(kind, audioFile, language) {
   const cfg =
     kind === 'groq'
-      ? { url: 'https://api.groq.com/openai/v1/audio/transcriptions', key: getSecret('GROQ_API_KEY'), model: 'whisper-large-v3' }
-      : { url: (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1') + '/audio/transcriptions', key: getSecret('OPENAI_API_KEY'), model: 'whisper-1' };
+      ? {
+          url: 'https://api.groq.com/openai/v1/audio/transcriptions',
+          key: getSecret('GROQ_API_KEY'),
+          model: 'whisper-large-v3',
+        }
+      : {
+          url: (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1') + '/audio/transcriptions',
+          key: getSecret('OPENAI_API_KEY'),
+          model: 'whisper-1',
+        };
   const form = new FormData();
   form.append('file', new Blob([fs.readFileSync(audioFile)]), 'audio.mp3');
   form.append('model', cfg.model);
@@ -68,7 +80,11 @@ async function viaApi(kind, audioFile, language) {
   const res = await fetch(cfg.url, { method: 'POST', headers: { Authorization: `Bearer ${cfg.key}` }, body: form });
   if (!res.ok) throw new Error(`Transcription API answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
-  const words = (data.words || []).map((w) => ({ w: String(w.word).trim(), s: Math.round(w.start * 1000) / 1000, e: Math.round(w.end * 1000) / 1000 }));
+  const words = (data.words || []).map((w) => ({
+    w: String(w.word).trim(),
+    s: Math.round(w.start * 1000) / 1000,
+    e: Math.round(w.end * 1000) / 1000,
+  }));
   return { engine: `${kind}:${cfg.model}`, language: data.language, words };
 }
 
@@ -86,7 +102,10 @@ export async function transcribe(mediaFile, opts = {}) {
       const local = await findLocalTranscriber();
       const model = process.env.HASAMI_WHISPER_MODEL || 'small';
       const args = [...local.args, SCRIPT, audio, '--model', model, ...(language ? ['--language', language] : [])];
-      const res = await run(local.cmd, args, { timeout: 60 * 60 * 1000, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+      const res = await run(local.cmd, args, {
+        timeout: 60 * 60 * 1000,
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+      });
       if (res.code !== 0) throw new Error('Transcription failed:\n' + res.err.trim().split('\n').slice(-6).join('\n'));
       result = JSON.parse(res.out.slice(res.out.indexOf('{')));
     } else {

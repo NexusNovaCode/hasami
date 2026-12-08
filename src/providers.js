@@ -7,7 +7,10 @@ import { getConfig, getSecret } from './config.js';
 import { readJson, run, which } from './util.js';
 
 // How hard the model thinks. Claude Code takes --effort, Codex a config value; Antigravity's model names carry it already.
-export const EFFORTS = { claude: ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['low', 'medium', 'high', 'xhigh', 'max'] };
+export const EFFORTS = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+  codex: ['low', 'medium', 'high', 'xhigh', 'max'],
+};
 
 const MIN = 60 * 1000;
 
@@ -65,15 +68,43 @@ export const PROVIDERS = [
     signIn: 'Start Ollama and pull a model, for example: ollama pull qwen3',
     install: 'https://ollama.com',
   },
-  { id: 'custom', name: 'Custom command', kind: 'custom', uses: 'any program that reads a prompt and prints an answer: a local model runner, your own script' },
-  { id: 'anthropic', name: 'Anthropic API key', kind: 'api', key: 'ANTHROPIC_API_KEY', uses: 'pay per use', defaultModel: 'claude-sonnet-5-5' },
-  { id: 'openai', name: 'OpenAI API key (or any compatible endpoint)', kind: 'api', key: 'OPENAI_API_KEY', uses: 'pay per use; set OPENAI_BASE_URL for OpenRouter, Groq, LM Studio and others', defaultModel: 'gpt-5' },
-  { id: 'openrouter', name: 'OpenRouter API key', kind: 'api', key: 'OPENROUTER_API_KEY', uses: 'pay per use, many models', defaultModel: 'anthropic/claude-sonnet-5.5' },
+  {
+    id: 'custom',
+    name: 'Custom command',
+    kind: 'custom',
+    uses: 'any program that reads a prompt and prints an answer: a local model runner, your own script',
+  },
+  {
+    id: 'anthropic',
+    name: 'Anthropic API key',
+    kind: 'api',
+    key: 'ANTHROPIC_API_KEY',
+    uses: 'pay per use',
+    defaultModel: 'claude-sonnet-5-5',
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI API key (or any compatible endpoint)',
+    kind: 'api',
+    key: 'OPENAI_API_KEY',
+    uses: 'pay per use; set OPENAI_BASE_URL for OpenRouter, Groq, LM Studio and others',
+    defaultModel: 'gpt-5',
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter API key',
+    kind: 'api',
+    key: 'OPENROUTER_API_KEY',
+    uses: 'pay per use, many models',
+    defaultModel: 'anthropic/claude-sonnet-5.5',
+  },
 ];
 
 async function ollamaModels() {
   try {
-    const res = await fetch((process.env.OLLAMA_HOST || 'http://127.0.0.1:11434') + '/api/tags', { signal: AbortSignal.timeout(1500) });
+    const res = await fetch((process.env.OLLAMA_HOST || 'http://127.0.0.1:11434') + '/api/tags', {
+      signal: AbortSignal.timeout(1500),
+    });
     if (!res.ok) return null;
     return ((await res.json()).models || []).map((m) => m.name);
   } catch {
@@ -86,7 +117,16 @@ export async function detectProviders() {
   const chosen = getConfig().provider || null;
   const out = [];
   for (const p of PROVIDERS) {
-    const row = { id: p.id, name: p.name, kind: p.kind, uses: p.uses, experimental: Boolean(p.experimental), available: false, detail: '', hint: '' };
+    const row = {
+      id: p.id,
+      name: p.name,
+      kind: p.kind,
+      uses: p.uses,
+      experimental: Boolean(p.experimental),
+      available: false,
+      detail: '',
+      hint: '',
+    };
     if (p.kind === 'cli') {
       const bin = which(p.bin);
       row.available = Boolean(bin);
@@ -96,14 +136,22 @@ export async function detectProviders() {
       const models = await ollamaModels();
       row.available = Boolean(models?.length);
       row.models = models || [];
-      row.detail = models === null ? (which('ollama') ? 'installed, not running' : 'not installed') : models.length ? `${models.length} model${models.length > 1 ? 's' : ''}` : 'running, no model pulled';
+      row.detail =
+        models === null
+          ? which('ollama')
+            ? 'installed, not running'
+            : 'not installed'
+          : models.length
+            ? `${models.length} model${models.length > 1 ? 's' : ''}`
+            : 'running, no model pulled';
       row.hint = row.available ? '' : p.signIn;
     } else if (p.kind === 'custom') {
       const cmd = getConfig().custom?.command || '';
       row.available = Boolean(cmd);
       row.detail = cmd ? cmd.split(' ')[0] : 'not set';
       row.command = cmd;
-      row.hint = 'Give the command that should answer, for example: ollama run qwen3   The prompt is sent on standard input; write {file} in the command to get a file path instead.';
+      row.hint =
+        'Give the command that should answer, for example: ollama run qwen3   The prompt is sent on standard input; write {file} in the command to get a file path instead.';
     } else {
       row.available = Boolean(getSecret(p.key));
       row.detail = row.available ? 'key set' : 'no key';
@@ -120,8 +168,16 @@ export async function detectProviders() {
 
 // Models each AI can switch to from the chat bar. '' always means "the AI's own default".
 const KNOWN_MODELS = {
-  claude: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']],
-  anthropic: [['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5'], ['claude-haiku-5-5', 'Claude Haiku 5.5']],
+  claude: [
+    ['opus', 'Opus'],
+    ['sonnet', 'Sonnet'],
+    ['haiku', 'Haiku'],
+  ],
+  anthropic: [
+    ['claude-opus-5-5', 'Claude Opus 5.5'],
+    ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+    ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+  ],
 };
 const modelCache = new Map();
 const LEVEL = /-(minimal|low|medium|high|xhigh|max)$/;
@@ -134,7 +190,10 @@ export function groupLevels(rows) {
   const out = [];
   for (const r of rows) {
     const m = r.id.match(LEVEL);
-    if (!m) { out.push({ id: r.id, label: r.label, efforts: [] }); continue; }
+    if (!m) {
+      out.push({ id: r.id, label: r.label, efforts: [] });
+      continue;
+    }
     const id = r.id.replace(LEVEL, '');
     let g = out.find((x) => x.id === id);
     if (!g) out.push((g = { id, label: r.label.replace(/\s*\([^)]*\)\s*$/, ''), efforts: [], joined: true }));
@@ -162,11 +221,26 @@ export async function listModels(providerId) {
   let models = (KNOWN_MODELS[providerId] || []).map(([id, label]) => ({ id, label }));
   if (providerId === 'codex') {
     // Codex keeps the models this account may use, with the effort levels each allows, in its own cache.
-    const cache = readJson(path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json'), {});
-    models = (cache.models || []).filter((m) => m.slug && m.visibility !== 'hide').map((m) => ({ id: m.slug, label: m.display_name || m.slug, efforts: (m.supported_reasoning_levels || []).map((r) => r.effort).filter(Boolean) }));
+    const cache = readJson(
+      path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'models_cache.json'),
+      {}
+    );
+    models = (cache.models || [])
+      .filter((m) => m.slug && m.visibility !== 'hide')
+      .map((m) => ({
+        id: m.slug,
+        label: m.display_name || m.slug,
+        efforts: (m.supported_reasoning_levels || []).map((r) => r.effort).filter(Boolean),
+      }));
   } else if (providerId === 'antigravity' && which('agy')) {
     const res = await run(which('agy'), ['models'], { timeout: 90 * 1000 });
-    models = groupLevels(res.out.split(/\r?\n/).map((l) => l.split('\t')).filter((c) => c.length >= 2 && /^[\w.-]+$/.test(c[0].trim())).map(([id, label]) => ({ id: id.trim(), label: label.trim() })));
+    models = groupLevels(
+      res.out
+        .split(/\r?\n/)
+        .map((l) => l.split('\t'))
+        .filter((c) => c.length >= 2 && /^[\w.-]+$/.test(c[0].trim()))
+        .map(([id, label]) => ({ id: id.trim(), label: label.trim() }))
+    );
   } else if (providerId === 'ollama') {
     models = ((await ollamaModels()) || []).map((id) => ({ id, label: id }));
   } else if (p.defaultModel && !models.length) {
@@ -194,18 +268,30 @@ async function cli(bin, args, opts) {
   const file = which(bin);
   if (!file) throw new Error(`${bin} is not installed.`);
   // A neutral folder: the model plans from the prompt alone and never touches the user's files.
-  const res = await run(file, args, { cwd: opts.cwd, input: opts.input, timeout: opts.timeout || 15 * MIN, signal: opts.signal });
+  const res = await run(file, args, {
+    cwd: opts.cwd,
+    input: opts.input,
+    timeout: opts.timeout || 15 * MIN,
+    signal: opts.signal,
+  });
   if (res.code !== 0) {
     const lines = `${res.err}\n${res.out}`.split('\n').filter((l) => l.trim());
     const errors = [...new Set(lines.filter((l) => /error|not supported|no longer|unauthori[sz]ed|denied/i.test(l)))];
     const tail = (errors.length ? errors : lines).slice(-4).join('\n').slice(0, 900);
-    throw new Error(`${bin} did not answer${res.killed ? ' in time' : ` (exit ${res.code})`}. ${/log ?in|auth|sign ?in|credential|api key/i.test(tail) ? 'It looks signed out: open it once in a terminal and sign in. ' : ''}\n${tail}`);
+    throw new Error(
+      `${bin} did not answer${res.killed ? ' in time' : ` (exit ${res.code})`}. ${/log ?in|auth|sign ?in|credential|api key/i.test(tail) ? 'It looks signed out: open it once in a terminal and sign in. ' : ''}\n${tail}`
+    );
   }
   return res.out;
 }
 
 async function http(url, headers, body, signal) {
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal });
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+    signal,
+  });
   const text = await res.text();
   if (!res.ok) throw new Error(`The API answered ${res.status}: ${text.slice(0, 400)}`);
   return JSON.parse(text);
@@ -224,7 +310,9 @@ export async function ask(providerId, prompt, opts = {}) {
   // Model names become command-line arguments, so only plain names pass: letters, digits and . _ : / @ -
   const asked = opts.model || cfg.models?.[providerId] || process.env.HASAMI_MODEL || '';
   const model = /^[\w.:/@-]{1,120}$/.test(asked) ? asked : '';
-  const effort = /^[a-z]+$/.test(opts.effort || cfg.efforts?.[providerId] || '') ? opts.effort || cfg.efforts[providerId] : '';
+  const effort = /^[a-z]+$/.test(opts.effort || cfg.efforts?.[providerId] || '')
+    ? opts.effort || cfg.efforts[providerId]
+    : '';
   const system = opts.system || '';
   const full = system ? `${system}\n\n---\n\n${prompt}` : prompt;
   const work = tmpFile('prompt.md', full);
@@ -237,24 +325,80 @@ export async function ask(providerId, prompt, opts = {}) {
     fs.copyFileSync(img.file, path.join(work.dir, name));
     images.push({ ...img, name, path: path.join(work.dir, name) });
   }
-  const eyes = images.length ? `\n\n# What you can look at\nThese files are in your working folder. Open and look at them before you decide:\n${images.map((i) => `- ${i.name}: ${i.what}`).join('\n')}` : '';
+  const eyes = images.length
+    ? `\n\n# What you can look at\nThese files are in your working folder. Open and look at them before you decide:\n${images.map((i) => `- ${i.name}: ${i.what}`).join('\n')}`
+    : '';
   const seen = full + eyes;
   try {
     switch (providerId) {
       case 'claude':
         // --tools "" : planning needs no tools. The prompt goes in on stdin, so it can be long.
         // With pictures, the model gets a read-only tool so it can open them; otherwise no tools at all.
-        return await cli('claude', ['-p', '--output-format', 'text', '--tools', images.length ? 'Read' : '', '--no-session-persistence', '--disable-slash-commands', ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])], { ...opts, cwd: work.dir, input: seen });
+        return await cli(
+          'claude',
+          [
+            '-p',
+            '--output-format',
+            'text',
+            '--tools',
+            images.length ? 'Read' : '',
+            '--no-session-persistence',
+            '--disable-slash-commands',
+            ...(model ? ['--model', model] : []),
+            ...(effort ? ['--effort', effort] : []),
+          ],
+          { ...opts, cwd: work.dir, input: seen }
+        );
       case 'codex': {
         const outFile = path.join(work.dir, 'reply.txt');
-        await cli('codex', ['exec', '--skip-git-repo-check', '--ephemeral', '-s', 'read-only', '-o', outFile, ...(model ? ['-m', model] : []), ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []), ...images.filter((i) => /\.(jpe?g|png)$/i.test(i.name)).flatMap((i) => ['-i', i.path]), '-'], { ...opts, cwd: work.dir, input: seen });
+        await cli(
+          'codex',
+          [
+            'exec',
+            '--skip-git-repo-check',
+            '--ephemeral',
+            '-s',
+            'read-only',
+            '-o',
+            outFile,
+            ...(model ? ['-m', model] : []),
+            ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []),
+            ...images.filter((i) => /\.(jpe?g|png)$/i.test(i.name)).flatMap((i) => ['-i', i.path]),
+            '-',
+          ],
+          { ...opts, cwd: work.dir, input: seen }
+        );
         return fs.readFileSync(outFile, 'utf8');
       }
       case 'gemini':
-        return await cli('gemini', ['-p', 'Follow the instructions given on standard input exactly.', '-o', 'text', '--approval-mode', 'plan', '--skip-trust', ...(model ? ['-m', model] : [])], { ...opts, cwd: work.dir, input: seen });
+        return await cli(
+          'gemini',
+          [
+            '-p',
+            'Follow the instructions given on standard input exactly.',
+            '-o',
+            'text',
+            '--approval-mode',
+            'plan',
+            '--skip-trust',
+            ...(model ? ['-m', model] : []),
+          ],
+          { ...opts, cwd: work.dir, input: seen }
+        );
       case 'opencode':
         fs.writeFileSync(work.file, seen);
-        return await cli('opencode', ['run', '-f', work.file, ...images.flatMap((i) => ['-f', i.path]), ...(model ? ['-m', model] : []), 'Follow the instructions in the attached file exactly and reply with only what it asks for.'], { ...opts, cwd: work.dir });
+        return await cli(
+          'opencode',
+          [
+            'run',
+            '-f',
+            work.file,
+            ...images.flatMap((i) => ['-f', i.path]),
+            ...(model ? ['-m', model] : []),
+            'Follow the instructions in the attached file exactly and reply with only what it asks for.',
+          ],
+          { ...opts, cwd: work.dir }
+        );
       case 'antigravity': {
         fs.writeFileSync(work.file, seen);
         // A model chosen without its level ("gemini-4-neon") gets the chosen effort back ("gemini-4-neon-medium").
@@ -263,36 +407,85 @@ export async function ask(providerId, prompt, opts = {}) {
         // agy reads no prompt from standard input. Handing it the text itself saves a whole model turn
         // (opening prompt.md) and about 5 seconds; only a prompt too long for a command line goes by file.
         // Never through a Windows .cmd shim: cmd.exe would read the prompt's own quotes and % signs.
-        const inline = !images.length && seen.length < 24000 && !opts.viaFile && !/\.(cmd|bat)$/i.test(which('agy') || '');
-        const said = inline ? seen : 'Read prompt.md in this folder and follow it exactly. Reply with only what it asks for.';
-        return await cli('agy', ['-p', said, '--output-format', 'text', '--mode', 'plan', ...(full ? ['--model', full] : [])], { ...opts, cwd: work.dir });
+        const inline =
+          !images.length && seen.length < 24000 && !opts.viaFile && !/\.(cmd|bat)$/i.test(which('agy') || '');
+        const said = inline
+          ? seen
+          : 'Read prompt.md in this folder and follow it exactly. Reply with only what it asks for.';
+        return await cli(
+          'agy',
+          ['-p', said, '--output-format', 'text', '--mode', 'plan', ...(full ? ['--model', full] : [])],
+          { ...opts, cwd: work.dir }
+        );
       }
       case 'custom': {
         const command = cfg.custom?.command;
-        if (!command) throw new Error('No custom command is set. Run: hasami connect custom --command "<your command>"');
+        if (!command)
+          throw new Error('No custom command is set. Run: hasami connect custom --command "<your command>"');
         fs.writeFileSync(work.file, seen);
         const useFile = command.includes('{file}');
-        const res = await run(command.replace('{file}', `"${work.file}"`), [], { cwd: work.dir, input: useFile ? undefined : seen, timeout: opts.timeout || 20 * MIN, signal: opts.signal, shell: true });
-        if (res.code !== 0) throw new Error(`Your command did not answer (exit ${res.code}).\n${(res.err || res.out).trim().split('\n').slice(-4).join('\n')}`);
+        const res = await run(command.replace('{file}', `"${work.file}"`), [], {
+          cwd: work.dir,
+          input: useFile ? undefined : seen,
+          timeout: opts.timeout || 20 * MIN,
+          signal: opts.signal,
+          shell: true,
+        });
+        if (res.code !== 0)
+          throw new Error(
+            `Your command did not answer (exit ${res.code}).\n${(res.err || res.out).trim().split('\n').slice(-4).join('\n')}`
+          );
         return res.out;
       }
       case 'ollama': {
         const models = (await ollamaModels()) || [];
         const use = model || models[0];
         if (!use) throw new Error('Ollama has no model. Pull one first, for example: ollama pull qwen3');
-        const data = await http((process.env.OLLAMA_HOST || 'http://127.0.0.1:11434') + '/api/chat', {}, { model: use, stream: false, format: opts.json ? 'json' : undefined, messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }], options: { num_ctx: 16384 } }, opts.signal);
+        const data = await http(
+          (process.env.OLLAMA_HOST || 'http://127.0.0.1:11434') + '/api/chat',
+          {},
+          {
+            model: use,
+            stream: false,
+            format: opts.json ? 'json' : undefined,
+            messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
+            options: { num_ctx: 16384 },
+          },
+          opts.signal
+        );
         return data.message?.content || '';
       }
       case 'anthropic': {
-        const data = await http('https://api.anthropic.com/v1/messages', { 'x-api-key': getSecret('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' }, { model: model || 'claude-sonnet-5-5', max_tokens: 16000, ...(system ? { system } : {}), messages: [{ role: 'user', content: prompt }] }, opts.signal);
-        return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+        const data = await http(
+          'https://api.anthropic.com/v1/messages',
+          { 'x-api-key': getSecret('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
+          {
+            model: model || 'claude-sonnet-5-5',
+            max_tokens: 16000,
+            ...(system ? { system } : {}),
+            messages: [{ role: 'user', content: prompt }],
+          },
+          opts.signal
+        );
+        return (data.content || [])
+          .filter((b) => b.type === 'text')
+          .map((b) => b.text)
+          .join('');
       }
       case 'openai':
       case 'openrouter': {
         const or = providerId === 'openrouter';
         const base = or ? 'https://openrouter.ai/api/v1' : process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
         const key = getSecret(or ? 'OPENROUTER_API_KEY' : 'OPENAI_API_KEY');
-        const data = await http(base + '/chat/completions', { authorization: `Bearer ${key}` }, { model: model || PROVIDERS.find((p) => p.id === providerId).defaultModel, messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }] }, opts.signal);
+        const data = await http(
+          base + '/chat/completions',
+          { authorization: `Bearer ${key}` },
+          {
+            model: model || PROVIDERS.find((p) => p.id === providerId).defaultModel,
+            messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
+          },
+          opts.signal
+        );
         return data.choices?.[0]?.message?.content || '';
       }
       default:

@@ -17,8 +17,14 @@ export function exportEdl(edit, media, title = 'Hasami') {
   for (const clip of edit.clips) {
     if (media[clip.src]?.kind !== 'video') continue;
     n++;
-    const reel = clip.src.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_]/g, '_').slice(0, 32) || 'AX';
-    lines.push(`${String(n).padStart(3, '0')}  ${reel} AA/V  C        ${timecode(clip.in, fps)} ${timecode(clip.out, fps)} ${timecode(clip.t0, fps)} ${timecode(clip.t1, fps)}`);
+    const reel =
+      clip.src
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^A-Za-z0-9_]/g, '_')
+        .slice(0, 32) || 'AX';
+    lines.push(
+      `${String(n).padStart(3, '0')}  ${reel} AA/V  C        ${timecode(clip.in, fps)} ${timecode(clip.out, fps)} ${timecode(clip.t0, fps)} ${timecode(clip.t1, fps)}`
+    );
     lines.push(`* FROM CLIP NAME: ${clip.src}`);
     if (clip.note) lines.push(`* COMMENT: ${clip.note}`);
     lines.push('');

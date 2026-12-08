@@ -1,32 +1,59 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SFX_NAMES, eventsFromScenes, placeSfx, sfxFile, writeKit } from '../src/sfx.js';
-import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { registry, setupPrompt } from '../src/capabilities.js';
 import { exportEdl } from '../src/edl.js';
 import { mergeStyle, outputWords, validateEdit } from '../src/plan.js';
 import { SCENE_TYPES, validateScenes } from '../src/scenes.js';
-import { LOCAL_MODEL, estimateWords, splitPauses, spokenText, voiceOptions } from '../src/tts.js';
+import { eventsFromScenes, placeSfx, SFX_NAMES, sfxFile, writeKit } from '../src/sfx.js';
+import { estimateWords, LOCAL_MODEL, splitPauses, spokenText, voiceOptions } from '../src/tts.js';
 
 const media = {
-  'scenes-1.mp4': { kind: 'video', duration: 20, width: 1080, height: 1920, hasAudio: false, rel: 'media/scenes-1.mp4' },
+  'scenes-1.mp4': {
+    kind: 'video',
+    duration: 20,
+    width: 1080,
+    height: 1920,
+    hasAudio: false,
+    rel: 'media/scenes-1.mp4',
+  },
   'narration-1.wav': { kind: 'audio', duration: 20, width: 0, height: 0, hasAudio: true, rel: 'media/narration-1.wav' },
   'logo.png': { kind: 'image', duration: 0, width: 400, height: 400, hasAudio: false, rel: 'media/logo.png' },
 };
 
 test('validateScenes fills the whole length with no gaps', () => {
-  const { scenes } = validateScenes([{ type: 'statement', at: 6, text: 'Second' }, { type: 'title', at: 1, text: 'First' }, { type: 'globe', at: 12 }], 20, media);
+  const { scenes } = validateScenes(
+    [
+      { type: 'statement', at: 6, text: 'Second' },
+      { type: 'title', at: 1, text: 'First' },
+      { type: 'globe', at: 12 },
+    ],
+    20,
+    media
+  );
   assert.equal(scenes[0].at, 0);
-  assert.deepEqual(scenes.map((s) => s.type), ['title', 'statement', 'globe']);
-  for (let i = 0; i < scenes.length - 1; i++) assert.equal(Math.round((scenes[i].at + scenes[i].dur) * 100), Math.round(scenes[i + 1].at * 100));
+  assert.deepEqual(
+    scenes.map((s) => s.type),
+    ['title', 'statement', 'globe']
+  );
+  for (let i = 0; i < scenes.length - 1; i++)
+    assert.equal(Math.round((scenes[i].at + scenes[i].dur) * 100), Math.round(scenes[i + 1].at * 100));
   const last = scenes.at(-1);
   assert.equal(Math.round((last.at + last.dur) * 100), 2000);
 });
 
 test('validateScenes never trusts an unknown type or a missing picture', () => {
-  const { scenes, findings } = validateScenes([{ type: 'hologram', at: 0, text: 'x' }, { type: 'image', at: 5, src: 'nope.png', label: 'A thing' }, { type: 'image', at: 10, src: 'logo.png' }], 20, media);
+  const { scenes, findings } = validateScenes(
+    [
+      { type: 'hologram', at: 0, text: 'x' },
+      { type: 'image', at: 5, src: 'nope.png', label: 'A thing' },
+      { type: 'image', at: 10, src: 'logo.png' },
+    ],
+    20,
+    media
+  );
   assert.ok(scenes.every((s) => SCENE_TYPES.includes(s.type)));
   assert.equal(scenes[0].type, 'statement');
   assert.equal(scenes[1].type, 'statement');
@@ -38,7 +65,9 @@ test('validateScenes never trusts an unknown type or a missing picture', () => {
 test('validateScenes gives an empty plan something to show and flags walls of text', () => {
   assert.equal(validateScenes([], 10).scenes.length, 1);
   const long = Array.from({ length: 40 }, (_, i) => `word${i}`).join(' ');
-  assert.ok(validateScenes([{ type: 'statement', at: 0, text: long }], 10).findings.some((f) => f.code === 'too_much_text'));
+  assert.ok(
+    validateScenes([{ type: 'statement', at: 0, text: long }], 10).findings.some((f) => f.code === 'too_much_text')
+  );
 });
 
 test('estimateWords spreads the words over the narration in order', () => {
@@ -53,19 +82,38 @@ test('estimateWords spreads the words over the narration in order', () => {
 
 test('a narration track is validated and its words become the captions', () => {
   const style = mergeStyle({});
-  const { edit, findings } = validateEdit({ clips: [{ src: 'scenes-1.mp4', in: 0, out: 20 }], voice: { src: 'narration-1.wav' } }, media, style);
+  const { edit, findings } = validateEdit(
+    { clips: [{ src: 'scenes-1.mp4', in: 0, out: 20 }], voice: { src: 'narration-1.wav' } },
+    media,
+    style
+  );
   assert.equal(findings.filter((f) => f.level === 'error').length, 0);
   assert.deepEqual(edit.voice, { src: 'narration-1.wav', at: 0, gain_db: 0 });
   const words = outputWords(edit, { 'narration-1.wav': { words: [{ w: 'Hi', s: 1, e: 1.4 }] } });
   assert.equal(words.length, 1);
   assert.equal(words[0].s, 1);
-  const bad = validateEdit({ clips: [{ src: 'scenes-1.mp4', in: 0, out: 20 }], voice: { src: 'missing.wav' } }, media, style);
+  const bad = validateEdit(
+    { clips: [{ src: 'scenes-1.mp4', in: 0, out: 20 }], voice: { src: 'missing.wav' } },
+    media,
+    style
+  );
   assert.ok(bad.findings.some((f) => f.code === 'voice_source'));
 });
 
 test('exportEdl writes one event per footage clip with matching lengths', () => {
-  const m = { 'talk.mp4': { kind: 'video', duration: 30, width: 1920, height: 1080, hasAudio: true, rel: 'media/talk.mp4' } };
-  const { edit } = validateEdit({ clips: [{ src: 'talk.mp4', in: 2, out: 4 }, { src: 'talk.mp4', in: 10, out: 13, note: 'payoff' }] }, m, mergeStyle({}));
+  const m = {
+    'talk.mp4': { kind: 'video', duration: 30, width: 1920, height: 1080, hasAudio: true, rel: 'media/talk.mp4' },
+  };
+  const { edit } = validateEdit(
+    {
+      clips: [
+        { src: 'talk.mp4', in: 2, out: 4 },
+        { src: 'talk.mp4', in: 10, out: 13, note: 'payoff' },
+      ],
+    },
+    m,
+    mergeStyle({})
+  );
   const edl = exportEdl(edit, m, 'Test');
   assert.match(edl, /^TITLE: Test/);
   const events = edl.split('\n').filter((l) => /^\d{3} /.test(l));
@@ -91,7 +139,10 @@ test('every tool in the registry is complete, and its setup request holds no sec
 
 test('pause marks in a script become held silences and never reach the voice or the captions', () => {
   const parts = splitPauses('It does not know. [pause 0.7] It guesses. [pause 9] [pause 0.2] Very well.');
-  assert.deepEqual(parts.map((p) => p.text), ['It does not know.', 'It guesses.', 'Very well.']);
+  assert.deepEqual(
+    parts.map((p) => p.text),
+    ['It does not know.', 'It guesses.', 'Very well.']
+  );
   assert.equal(parts[0].pause, 0.7);
   assert.equal(parts[1].pause, 6.2); // a long pause is capped at 6 s; a second mark right after adds to it
   assert.equal(parts[2].pause, 0);
@@ -104,7 +155,11 @@ test('every voice says what it costs, and the local model is pinned by checksum'
   assert.ok(opts.some((o) => o.id === 'local') && opts.some((o) => o.id === 'system'));
   for (const o of opts) assert.ok(o.name && o.cost && o.quality, o.id);
   for (const o of opts.filter((x) => x.key)) assert.ok(o.where, `${o.id} says where to get its key`);
-  for (const f of LOCAL_MODEL.files) { assert.match(f.sha256, /^[0-9a-f]{64}$/); assert.match(f.url, /^https:\/\/github\.com\//); assert.ok(f.bytes > 1e6); }
+  for (const f of LOCAL_MODEL.files) {
+    assert.match(f.sha256, /^[0-9a-f]{64}$/);
+    assert.match(f.url, /^https:\/\/github\.com\//);
+    assert.ok(f.bytes > 1e6);
+  }
 });
 
 test('sound effects follow what happens on screen, the stronger event wins, and nothing gets crowded', () => {
@@ -121,7 +176,10 @@ test('sound effects follow what happens on screen, the stronger event wins, and 
   assert.equal(kinds.filter((k) => k === 'item').length, 3);
   // The label at 2.05 s collides with the object arriving at 2.0 s and loses; the one at 3.4 s stays.
   assert.equal(kinds.filter((k) => k === 'label').length, 1);
-  for (const c of cues) { assert.ok(c.at >= 0 && c.gain_db < -10); assert.match(c.src, /^sfx-[a-z-]+\.wav$/); }
+  for (const c of cues) {
+    assert.ok(c.at >= 0 && c.gain_db < -10);
+    assert.match(c.src, /^sfx-[a-z-]+\.wav$/);
+  }
   for (let i = 1; i < cues.length; i++) assert.ok(cues[i].at >= cues[i - 1].at);
   const busy = Array.from({ length: 40 }, (_, i) => ({ kind: 'item', at: i * 0.2 }));
   assert.ok(placeSfx(busy, { density: 6 }).length <= 12);

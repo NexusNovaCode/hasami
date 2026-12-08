@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 
 const RATE = 48000;
-const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+const midi = (n) => 440 * 2 ** ((n - 69) / 12);
 // i VI III VII in A minor (tension, wonder), or I V vi IV in C major (warm, upbeat), voiced close; `bass` is the root
 // two octaves down. A style picks with "music": { "score": { "mood": "major" } }.
 const PROGRESSIONS = {
@@ -43,8 +43,10 @@ function rng(seed) {
 export function findReveals(words = [], { gap = 0.5, duration = Infinity } = {}) {
   const out = [];
   for (let i = 1; i < words.length; i++) {
-    const a = Number(words[i - 1].e ?? words[i - 1].end), b = Number(words[i].s ?? words[i].start);
-    if (Number.isFinite(a) && Number.isFinite(b) && b - a >= gap && a > 1 && b < duration) out.push({ start: a, end: b });
+    const a = Number(words[i - 1].e ?? words[i - 1].end),
+      b = Number(words[i].s ?? words[i].start);
+    if (Number.isFinite(a) && Number.isFinite(b) && b - a >= gap && a > 1 && b < duration)
+      out.push({ start: a, end: b });
   }
   return out;
 }
@@ -53,7 +55,15 @@ export function findReveals(words = [], { gap = 0.5, duration = Infinity } = {})
  * The bed as stereo samples. opts: { duration, words, seed, bpm, transpose, reveal_gap }.
  * Returns { left, right, reveals, bpm }.
  */
-export function makeScore({ duration, words = [], seed = 1, bpm = 96, mood = 'minor', transpose = 0, reveal_gap = 0.5 } = {}) {
+export function makeScore({
+  duration,
+  words = [],
+  seed = 1,
+  bpm = 96,
+  mood = 'minor',
+  transpose = 0,
+  reveal_gap = 0.5,
+} = {}) {
   const PROGRESSION = PROGRESSIONS[mood] || PROGRESSIONS.minor;
   bpm = Math.min(160, Math.max(50, Number(bpm) || 96));
   const n = Math.max(1, Math.round(duration * RATE));
@@ -76,25 +86,34 @@ export function makeScore({ duration, words = [], seed = 1, bpm = 96, mood = 'mi
     return g;
   };
   // Silent until the hook has landed, and through each pause until the first downbeat after the voice returns.
-  const pulseOff = (t) => t < Math.min(2.2, duration * 0.08) || reveals.some((v) => t > v.start - 0.05 && t < Math.ceil(v.end / beat) * beat);
+  const pulseOff = (t) =>
+    t < Math.min(2.2, duration * 0.08) || reveals.some((v) => t > v.start - 0.05 && t < Math.ceil(v.end / beat) * beat);
 
   // Pad and drone, chord by chord, each faded in and out across its neighbours.
   const chords = Math.ceil(duration / chordSec) + 1;
   for (let c = 0; c < chords; c++) {
     const ch = PROGRESSION[c % PROGRESSION.length];
-    const t0 = c * chordSec - 1.2, t1 = (c + 1) * chordSec + 1.2;
-    const i0 = Math.max(0, Math.floor(t0 * RATE)), i1 = Math.min(n, Math.ceil(t1 * RATE));
+    const t0 = c * chordSec - 1.2,
+      t1 = (c + 1) * chordSec + 1.2;
+    const i0 = Math.max(0, Math.floor(t0 * RATE)),
+      i1 = Math.min(n, Math.ceil(t1 * RATE));
     const voices = [];
-    for (const note of ch.notes) for (const cents of [-7, 6]) voices.push({ f: midi(note + tr) * Math.pow(2, cents / 1200), ph: r(), pan: cents < 0 ? 0.3 : 0.7, k: 0.06 });
+    for (const note of ch.notes)
+      for (const cents of [-7, 6])
+        voices.push({ f: midi(note + tr) * 2 ** (cents / 1200), ph: r(), pan: cents < 0 ? 0.3 : 0.7, k: 0.06 });
     const bass = { f: midi(ch.bass + tr), ph: 0 };
     const air = { f: midi(ch.notes[0] + tr + 31), ph: 0 };
-    let lpL = 0, lpL2 = 0, lpR = 0, lpR2 = 0;
+    let lpL = 0,
+      lpL2 = 0,
+      lpR = 0,
+      lpR2 = 0;
     for (let i = i0; i < i1; i++) {
       const t = i / RATE;
       const env = Math.min(1, (t - t0) / 1.2, (t1 - t) / 1.2);
       if (env <= 0) continue;
       const e = env * env * (3 - 2 * env);
-      let sl = 0, sr = 0;
+      let sl = 0,
+        sr = 0;
       for (const v of voices) {
         v.ph += v.f / RATE;
         v.ph -= Math.floor(v.ph);
@@ -105,8 +124,10 @@ export function makeScore({ duration, words = [], seed = 1, bpm = 96, mood = 'mi
       // A two-pole low-pass whose cutoff breathes slowly: the pad opens a little and closes again.
       const cut = 650 + 380 * (0.5 + 0.5 * Math.sin((2 * Math.PI * t) / (chordSec * 2))) + 300 * (swell(t) - 1);
       const k = 2 * Math.sin((Math.PI * cut) / RATE);
-      lpL += k * (sl - lpL); lpL2 += k * (lpL - lpL2);
-      lpR += k * (sr - lpR); lpR2 += k * (lpR - lpR2);
+      lpL += k * (sl - lpL);
+      lpL2 += k * (lpL - lpL2);
+      lpR += k * (sr - lpR);
+      lpR2 += k * (lpR - lpR2);
       bass.ph += bass.f / RATE;
       air.ph += air.f / RATE;
       const low = Math.sin(2 * Math.PI * bass.ph) * 0.16 + Math.sin(4 * Math.PI * bass.ph) * 0.03;
@@ -126,13 +147,19 @@ export function makeScore({ duration, words = [], seed = 1, bpm = 96, mood = 'mi
     const ch = PROGRESSION[Math.floor(t0 / chordSec) % PROGRESSION.length];
     const f = midi(ch.notes[pattern[k % 8]] + tr + 12);
     const accent = k % 8 === 0 ? 1 : k % 2 === 0 ? 0.75 : 0.55;
-    const pan = 0.35 + 0.3 * ((k * 3) % 5) / 4;
-    const i0 = Math.floor(t0 * RATE), len = Math.min(n - i0, Math.round(0.42 * RATE));
+    const pan = 0.35 + (0.3 * ((k * 3) % 5)) / 4;
+    const i0 = Math.floor(t0 * RATE),
+      len = Math.min(n - i0, Math.round(0.42 * RATE));
     let ph = 0;
     for (let j = 0; j < len; j++) {
       const t = j / RATE;
       ph += f / RATE;
-      const v = (Math.sin(2 * Math.PI * ph) + 0.25 * Math.sin(4 * Math.PI * ph)) * Math.exp(-t * 9) * Math.min(1, j / 90) * 0.07 * accent;
+      const v =
+        (Math.sin(2 * Math.PI * ph) + 0.25 * Math.sin(4 * Math.PI * ph)) *
+        Math.exp(-t * 9) *
+        Math.min(1, j / 90) *
+        0.07 *
+        accent;
       L[i0 + j] += v * (1 - pan);
       R[i0 + j] += v * pan;
     }

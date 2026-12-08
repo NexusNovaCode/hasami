@@ -12,7 +12,19 @@ process.env.HASAMI_NO_OPEN = '1';
 const { ffmpeg, ffmpegPath, probe } = await import('../src/ffmpeg.js');
 const { check } = await import('../src/check.js');
 const { validateEdit } = await import('../src/plan.js');
-const { addNote, createProject, importMedia, listStyles, loadMedia, loadNotes, loadStyle, loadVersion, newVersion, saveStyleAs, saveTranscript } = await import('../src/project.js');
+const {
+  addNote,
+  createProject,
+  importMedia,
+  listStyles,
+  loadMedia,
+  loadNotes,
+  loadStyle,
+  loadVersion,
+  newVersion,
+  saveStyleAs,
+  saveTranscript,
+} = await import('../src/project.js');
 const { render } = await import('../src/render.js');
 const { startServer } = await import('../src/server.js');
 
@@ -24,12 +36,40 @@ before(async () => {
   if (skip) return;
   const src = path.join(tmp, 'src');
   fs.mkdirSync(src, { recursive: true });
-  await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=330', '-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(src, 'talk.mp4')]);
+  await ffmpeg([
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=size=640x360:rate=30',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=330',
+    '-t',
+    '6',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'ultrafast',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    path.join(src, 'talk.mp4'),
+  ]);
   await ffmpeg(['-f', 'lavfi', '-i', 'color=c=teal:size=800x600', '-frames:v', '1', path.join(src, 'pic.png')]);
   await ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=110', '-t', '8', path.join(src, 'bed.mp3')]);
   dir = createProject({ name: 'Test project' });
   for (const f of ['talk.mp4', 'pic.png', 'bed.mp3']) importMedia(dir, path.join(src, f));
-  saveTranscript(dir, 'talk.mp4', { words: [{ w: 'One', s: 0.5, e: 0.9 }, { w: 'two', s: 0.9, e: 1.3 }, { w: 'three.', s: 1.3, e: 1.9 }, { w: 'Four', s: 3.2, e: 3.6 }, { w: 'five.', s: 3.6, e: 4.2 }] });
+  saveTranscript(dir, 'talk.mp4', {
+    words: [
+      { w: 'One', s: 0.5, e: 0.9 },
+      { w: 'two', s: 0.9, e: 1.3 },
+      { w: 'three.', s: 1.3, e: 1.9 },
+      { w: 'Four', s: 3.2, e: 3.6 },
+      { w: 'five.', s: 3.6, e: 4.2 },
+    ],
+  });
 });
 
 after(() => {
@@ -44,15 +84,23 @@ test('a new project carries a copy of its style', { skip }, () => {
   assert.ok(style.doc.includes('talking-head short'));
 });
 
-test('renders a plan with a push, an overlay, a title, captions and music, and the check passes', { skip }, async () => {
+test('renders a plan with a push, an overlay, a title, captions and music, and the check passes', {
+  skip,
+}, async () => {
   const media = await loadMedia(dir);
   assert.equal(media['talk.mp4'].kind, 'video');
   assert.equal(media['pic.png'].kind, 'image');
   const style = loadStyle(dir).values;
-  const transcripts = { 'talk.mp4': JSON.parse(fs.readFileSync(path.join(dir, 'transcripts', 'talk.mp4.json'), 'utf8')) };
+  const transcripts = {
+    'talk.mp4': JSON.parse(fs.readFileSync(path.join(dir, 'transcripts', 'talk.mp4.json'), 'utf8')),
+  };
   const { edit, findings } = validateEdit(
     {
-      clips: [{ src: 'talk.mp4', in: 0.4, out: 2.0, zoom: { from: 1, to: 1.2 } }, { src: 'talk.mp4', in: 3.1, out: 4.4, zoom: 1.2, fit: 'cover' }, { src: 'pic.png', in: 0, out: 1 }],
+      clips: [
+        { src: 'talk.mp4', in: 0.4, out: 2.0, zoom: { from: 1, to: 1.2 } },
+        { src: 'talk.mp4', in: 3.1, out: 4.4, zoom: 1.2, fit: 'cover' },
+        { src: 'pic.png', in: 0, out: 1 },
+      ],
       overlays: [{ src: 'pic.png', at: 0.6, dur: 0.9, layout: 'pip' }],
       titles: [{ text: 'A title', at: 0.1, dur: 1 }],
       captions: { emphasis: ['three'] },
@@ -87,7 +135,9 @@ test('notes and saved styles round-trip', { skip }, () => {
   assert.ok(saved.locked);
 });
 
-test('the app only answers local, same-origin requests and never serves files outside a project', { skip }, async () => {
+test('the app only answers local, same-origin requests and never serves files outside a project', {
+  skip,
+}, async () => {
   server = await startServer({ port: 47999, open: false });
   const base = server.address;
   const state = await (await fetch(`${base}/api/state`)).json();
@@ -105,17 +155,27 @@ test('the app only answers local, same-origin requests and never serves files ou
   assert.equal(project.versions.length, 1);
   assert.ok(project.versions[0].captions.length >= 2);
 
-  const video = await fetch(`${base}/api/projects/test-project/file/versions/v001/draft.mp4`, { headers: { range: 'bytes=0-99' } });
+  const video = await fetch(`${base}/api/projects/test-project/file/versions/v001/draft.mp4`, {
+    headers: { range: 'bytes=0-99' },
+  });
   assert.equal(video.status, 206);
   assert.equal((await video.arrayBuffer()).byteLength, 100);
 
-  const escape = await fetch(`${base}/api/projects/test-project/file/..%2F..%2Fconfig.json`);
-  assert.ok([403, 404].includes(escape.status));
+  const escaped = await fetch(`${base}/api/projects/test-project/file/..%2F..%2Fconfig.json`);
+  assert.ok([403, 404].includes(escaped.status));
   const missing = await fetch(`${base}/api/projects/..%2F..%2Fetc`);
   assert.equal(missing.status, 404);
 
-  const note = await fetch(`${base}/api/projects/test-project/notes`, { method: 'POST', headers: { 'x-hasami': '1', 'content-type': 'application/json' }, body: JSON.stringify({ text: 'From the app', t: 2 }) });
+  const note = await fetch(`${base}/api/projects/test-project/notes`, {
+    method: 'POST',
+    headers: { 'x-hasami': '1', 'content-type': 'application/json' },
+    body: JSON.stringify({ text: 'From the app', t: 2 }),
+  });
   assert.equal(note.status, 200);
-  const bad = await fetch(`${base}/api/projects/test-project/media?name=evil.exe`, { method: 'PUT', headers: { 'x-hasami': '1' }, body: 'x' });
+  const bad = await fetch(`${base}/api/projects/test-project/media?name=evil.exe`, {
+    method: 'PUT',
+    headers: { 'x-hasami': '1' },
+    body: 'x',
+  });
   assert.equal(bad.status, 400);
 });

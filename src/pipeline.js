@@ -3,14 +3,26 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { planFirstCut, planRevision, planStyle } from './agent.js';
 import { check } from './check.js';
+import { getConfig, setConfig } from './config.js';
 import { ffmpeg as ffmpegRun } from './ffmpeg.js';
 import { autoCut, snapToWords, validateEdit } from './plan.js';
-import { addLesson, loadMedia, loadNotes, loadStyle, loadTranscripts, loadVersion, newVersion, saveStyleValues, saveTranscript, touch, updateNotes } from './project.js';
+import {
+  addLesson,
+  loadMedia,
+  loadNotes,
+  loadStyle,
+  loadTranscripts,
+  loadVersion,
+  newVersion,
+  saveStyleValues,
+  saveTranscript,
+  touch,
+  updateNotes,
+} from './project.js';
 import { activeProvider } from './providers.js';
 import { contactSheet, listReferences } from './reference.js';
 import { render } from './render.js';
 import { transcribe, transcriberStatus } from './transcribe.js';
-import { getConfig, setConfig } from './config.js';
 import { nowIso, readJson, writeJson } from './util.js';
 
 const noop = () => {};
@@ -21,24 +33,59 @@ export async function eyes(projectDir, ctx, version, notes = []) {
   const dir = path.join(projectDir, 'sheets');
   fs.mkdirSync(dir, { recursive: true });
   try {
-    for (const [name, m] of Object.entries(ctx.media).filter(([, m]) => m.kind === 'video').slice(0, 3)) {
+    for (const [name, m] of Object.entries(ctx.media)
+      .filter(([, m]) => m.kind === 'video')
+      .slice(0, 3)) {
       const file = path.join(dir, `${name}.jpg`);
       if (!fs.existsSync(file)) await contactSheet(path.join(projectDir, 'media', name), file, m.duration);
-      out.push({ file, name: `footage-${out.length + 1}.jpg`, what: `16 frames of ${name}, evenly spaced over its ${m.duration.toFixed(0)} s, left to right, top to bottom. Use it to see who and what is in frame and where the subject sits.` });
+      out.push({
+        file,
+        name: `footage-${out.length + 1}.jpg`,
+        what: `16 frames of ${name}, evenly spaced over its ${m.duration.toFixed(0)} s, left to right, top to bottom. Use it to see who and what is in frame and where the subject sits.`,
+      });
     }
-    for (const [name, m] of Object.entries(ctx.media).filter(([, m]) => m.kind === 'image').slice(0, 4)) out.push({ file: path.join(projectDir, 'media', name), name: `picture-${name}`, what: `the project picture ${name}` });
+    for (const [name] of Object.entries(ctx.media)
+      .filter(([, m]) => m.kind === 'image')
+      .slice(0, 4))
+      out.push({
+        file: path.join(projectDir, 'media', name),
+        name: `picture-${name}`,
+        what: `the project picture ${name}`,
+      });
     if (version) {
       const render = ['draft.mp4', 'final.mp4'].map((n) => path.join(version.dir, n)).find((f) => fs.existsSync(f));
       if (render) {
         const sheet = path.join(version.dir, 'sheet.jpg');
         await contactSheet(render, sheet, version.edit.duration);
-        out.push({ file: sheet, name: 'current-cut.jpg', what: `16 frames of the current cut (${version.id}), evenly spaced over its ${version.edit.duration.toFixed(1)} s` });
+        out.push({
+          file: sheet,
+          name: 'current-cut.jpg',
+          what: `16 frames of the current cut (${version.id}), evenly spaced over its ${version.edit.duration.toFixed(1)} s`,
+        });
         for (const n of notes.filter((x) => x.t !== null || x.range).slice(0, 6)) {
           const t = n.range ? (n.range[0] + n.range[1]) / 2 : n.t;
           const file = path.join(version.dir, `note-${n.id}.jpg`);
-          const box = n.region ? `,drawbox=x=iw*${n.region[0]}:y=ih*${n.region[1]}:w=iw*${n.region[2]}:h=ih*${n.region[3]}:color=red@0.9:t=6` : '';
-          await ffmpegRun(['-ss', String(Math.max(0, t)), '-i', render, '-frames:v', '1', '-vf', `scale=540:-2${box}`, '-q:v', '3', file]);
-          out.push({ file, name: `note-${n.id}.jpg`, what: `the frame note [${n.id}] is about${n.region ? ', with the area they marked boxed in red' : ''}` });
+          const box = n.region
+            ? `,drawbox=x=iw*${n.region[0]}:y=ih*${n.region[1]}:w=iw*${n.region[2]}:h=ih*${n.region[3]}:color=red@0.9:t=6`
+            : '';
+          await ffmpegRun([
+            '-ss',
+            String(Math.max(0, t)),
+            '-i',
+            render,
+            '-frames:v',
+            '1',
+            '-vf',
+            `scale=540:-2${box}`,
+            '-q:v',
+            '3',
+            file,
+          ]);
+          out.push({
+            file,
+            name: `note-${n.id}.jpg`,
+            what: `the frame note [${n.id}] is about${n.region ? ', with the area they marked boxed in red' : ''}`,
+          });
         }
       }
     }
@@ -57,7 +104,15 @@ export function learnTiming(key, value) {
 
 /** A rough number of seconds for a job. kind: cut | revise | words | final */
 export function estimate(kind, seconds = 45, scenes = false) {
-  const t = { plan_s: 50, render_x: 0.35, final_x: 0.9, scene_x: 1.3, hear_x: 0.25, script_s: 45, ...(getConfig().timing || {}) };
+  const t = {
+    plan_s: 50,
+    render_x: 0.35,
+    final_x: 0.9,
+    scene_x: 1.3,
+    hear_x: 0.25,
+    script_s: 45,
+    ...(getConfig().timing || {}),
+  };
   const render = seconds * (kind === 'final' ? t.final_x : t.render_x) + 6;
   if (kind === 'final') return Math.round(render + (scenes ? seconds * t.scene_x * 2.2 : 0));
   if (kind === 'words') return Math.round(t.script_s + 15 + t.plan_s + seconds * t.scene_x + render);
@@ -67,7 +122,8 @@ export function estimate(kind, seconds = 45, scenes = false) {
 export function deepMerge(a, b) {
   const out = { ...a };
   for (const [k, v] of Object.entries(b || {})) {
-    out[k] = v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? deepMerge(a[k], v) : v;
+    out[k] =
+      v && typeof v === 'object' && !Array.isArray(v) && a[k] && typeof a[k] === 'object' ? deepMerge(a[k], v) : v;
   }
   return out;
 }
@@ -87,7 +143,11 @@ export async function hear(projectDir, emit = noop) {
   if (!todo.length) return { media, transcripts: have, heard: 0 };
   const status = await transcriberStatus();
   if (!status.ready) {
-    emit({ step: 'hear', state: 'skipped', text: `No transcriber found, so the cut is made by time only. ${status.hint}` });
+    emit({
+      step: 'hear',
+      state: 'skipped',
+      text: `No transcriber found, so the cut is made by time only. ${status.hint}`,
+    });
     return { media, transcripts: have, heard: 0 };
   }
   for (const [name] of todo) {
@@ -128,26 +188,59 @@ export async function finish(projectDir, input, ctx, meta, emit, opts) {
   // Snapping moves edges, so rebuild the timeline from the snapped clips.
   const clean = validateEdit(edit, ctx.media, ctx.style.values).edit;
   const v = newVersion(projectDir, clean, { ...meta, plan_findings: findings });
-  emit({ step: 'plan', state: 'done', text: `${v.id}: ${clean.clips.length} clips, ${clean.duration.toFixed(1)} s${moved ? `, ${moved} cuts moved off words` : ''}`, version: v.id, edit: clean });
+  emit({
+    step: 'plan',
+    state: 'done',
+    text: `${v.id}: ${clean.clips.length} clips, ${clean.duration.toFixed(1)} s${moved ? `, ${moved} cuts moved off words` : ''}`,
+    version: v.id,
+    edit: clean,
+  });
   if (opts.render === false) return { version: v.id, edit: clean, findings };
-  emit({ step: 'render', state: 'working', text: opts.final ? 'Rendering the final' : 'Rendering a draft', progress: 0, version: v.id });
+  emit({
+    step: 'render',
+    state: 'working',
+    text: opts.final ? 'Rendering the final' : 'Rendering a draft',
+    progress: 0,
+    version: v.id,
+  });
   let last = 0;
   const renderStarted = Date.now();
-  await render(clean, { projectDir, sources: ctx.media, transcripts: ctx.transcripts, style: ctx.style.values, outDir: v.dir, draft: !opts.final }, {
-    signal: opts.signal,
-    onProgress: (p) => {
-      if (p - last >= 0.04 || p === 1) {
-        last = p;
-        emit({ step: 'render', state: 'working', progress: p, version: v.id });
-      }
+  await render(
+    clean,
+    {
+      projectDir,
+      sources: ctx.media,
+      transcripts: ctx.transcripts,
+      style: ctx.style.values,
+      outDir: v.dir,
+      draft: !opts.final,
     },
-  });
+    {
+      signal: opts.signal,
+      onProgress: (p) => {
+        if (p - last >= 0.04 || p === 1) {
+          last = p;
+          emit({ step: 'render', state: 'working', progress: p, version: v.id });
+        }
+      },
+    }
+  );
   learnTiming(opts.final ? 'final_x' : 'render_x', (Date.now() - renderStarted) / 1000 / clean.duration);
   emit({ step: 'render', state: 'done', text: 'Rendered', version: v.id, progress: 1 });
-  const result = await check(clean, { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media }, v.dir);
+  const result = await check(
+    clean,
+    { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media },
+    v.dir
+  );
   const errs = result.findings.filter((f) => f.level === 'error').length;
   const warns = result.findings.filter((f) => f.level === 'warn').length;
-  emit({ step: 'check', state: 'done', text: errs || warns ? `Check: ${errs} to fix, ${warns} to look at` : 'Check: nothing found', version: v.id, check: result });
+  emit({
+    step: 'check',
+    state: 'done',
+    text: errs || warns ? `Check: ${errs} to fix, ${warns} to look at` : 'Check: nothing found',
+    version: v.id,
+    check: result,
+  });
   return { version: v.id, edit: clean, findings, check: result };
 }
 
@@ -174,14 +267,19 @@ export async function firstCut(projectDir, emit = noop, opts = {}) {
   if (!provider) {
     emit({ step: 'plan', state: 'working', text: 'No AI connected: making the baseline cut (pauses and fillers out)' });
     input = baselinePlan(ctx.media, ctx.transcripts, ctx.style.values);
-    reply = { say: 'This is the baseline cut: pauses and filler sounds are out, captions are on. Connect an AI to cut for story, add pictures and act on your notes.' };
+    reply = {
+      say: 'This is the baseline cut: pauses and filler sounds are out, captions are on. Connect an AI to cut for story, add pictures and act on your notes.',
+    };
   } else {
     emit({ step: 'plan', state: 'working', text: `${provider.name} is reading the footage and planning the cut` });
     const planStarted = Date.now();
     const notes = loadNotes(projectDir).filter((n) => n.status === 'open');
     let res;
     try {
-      res = await planFirstCut({ ...ctx, notes }, { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) });
+      res = await planFirstCut(
+        { ...ctx, notes },
+        { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) }
+      );
       input = res.data.edit;
       validateOrThrow(input, ctx);
     } catch (err) {
@@ -195,8 +293,21 @@ export async function firstCut(projectDir, emit = noop, opts = {}) {
     meta = { by: provider.id, kind: 'first', spine: reply.spine || null, say: reply.say || '', asks: reply.asks || [] };
   }
   const out = await finish(projectDir, input, ctx, meta, emit, opts);
-  appendChat(projectDir, { role: 'editor', text: reply.say || 'First cut is ready.', asks: reply.asks || [], version: out.version, spine: reply.spine || null });
-  emit({ step: 'done', state: 'done', version: out.version, say: reply.say || '', asks: reply.asks || [], spine: reply.spine || null });
+  appendChat(projectDir, {
+    role: 'editor',
+    text: reply.say || 'First cut is ready.',
+    asks: reply.asks || [],
+    version: out.version,
+    spine: reply.spine || null,
+  });
+  emit({
+    step: 'done',
+    state: 'done',
+    version: out.version,
+    say: reply.say || '',
+    asks: reply.asks || [],
+    spine: reply.spine || null,
+  });
   return { ...out, say: reply.say, asks: reply.asks || [], spine: reply.spine || null };
 }
 
@@ -223,16 +334,29 @@ export async function revise(projectDir, emit = noop, opts = {}) {
   if (message) appendChat(projectDir, { role: 'you', text: message, version: version.id });
   if (!notes.length && !message) throw new Error('There are no open notes. Leave a note or say what to change.');
   const provider = await activeProvider();
-  if (!provider) throw new Error('Acting on notes needs an AI. Run "hasami connect", or edit versions/<id>/edit.json by hand and run "hasami render".');
-  emit({ step: 'plan', state: 'working', text: `${provider.name} is reading ${notes.length} note${notes.length === 1 ? '' : 's'}${message ? ' and your message' : ''}` });
+  if (!provider)
+    throw new Error(
+      'Acting on notes needs an AI. Run "hasami connect", or edit versions/<id>/edit.json by hand and run "hasami render".'
+    );
+  emit({
+    step: 'plan',
+    state: 'working',
+    text: `${provider.name} is reading ${notes.length} note${notes.length === 1 ? '' : 's'}${message ? ' and your message' : ''}`,
+  });
   let res;
   try {
-    res = await planRevision({ ...ctx, version, notes, message }, { provider, signal: opts.signal, images: await eyes(projectDir, ctx, version, notes) });
+    res = await planRevision(
+      { ...ctx, version, notes, message },
+      { provider, signal: opts.signal, images: await eyes(projectDir, ctx, version, notes) }
+    );
     if (res.data.edit) validateOrThrow(res.data.edit, ctx);
   } catch (err) {
     if (!err.planErrors) throw err;
     emit({ step: 'plan', state: 'working', text: 'The plan had a problem; asking for a fix' });
-    res = await planRevision({ ...ctx, version, notes, message, errors: err.planErrors }, { provider, signal: opts.signal });
+    res = await planRevision(
+      { ...ctx, version, notes, message, errors: err.planErrors },
+      { provider, signal: opts.signal }
+    );
   }
   const r = res.data;
   // What this teaches about their taste goes into the style, so the note is never needed twice.
@@ -242,16 +366,37 @@ export async function revise(projectDir, emit = noop, opts = {}) {
     saveStyleValues(projectDir, deepMerge(ctx.style.raw, r.style_patch));
     ctx.style = loadStyle(projectDir);
   }
-  if (lessons.length) emit({ step: 'learn', state: 'done', text: `Learned ${lessons.length} rule${lessons.length === 1 ? '' : 's'} for your style`, lessons });
+  if (lessons.length)
+    emit({
+      step: 'learn',
+      state: 'done',
+      text: `Learned ${lessons.length} rule${lessons.length === 1 ? '' : 's'} for your style`,
+      lessons,
+    });
   if (!r.edit) {
     appendChat(projectDir, { role: 'editor', text: r.say || 'No change needed.', asks: r.asks || [] });
     emit({ step: 'done', state: 'done', version: version.id, say: r.say || '', asks: r.asks || [], changed: false });
     return { version: version.id, changed: false, say: r.say, lessons };
   }
   const addressed = new Set(Array.isArray(r.addressed) && r.addressed.length ? r.addressed : notes.map((n) => n.id));
-  const out = await finish(projectDir, r.edit, ctx, { by: provider.id, kind: 'revision', from: version.id, say: r.say || '', notes: [...addressed], lessons }, emit, opts);
-  updateNotes(projectDir, (n) => (n.status === 'open' && addressed.has(n.id) ? { ...n, status: 'applied', applied_in: out.version } : n));
-  appendChat(projectDir, { role: 'editor', text: r.say || `${out.version} is ready.`, asks: r.asks || [], version: out.version, lessons });
+  const out = await finish(
+    projectDir,
+    r.edit,
+    ctx,
+    { by: provider.id, kind: 'revision', from: version.id, say: r.say || '', notes: [...addressed], lessons },
+    emit,
+    opts
+  );
+  updateNotes(projectDir, (n) =>
+    n.status === 'open' && addressed.has(n.id) ? { ...n, status: 'applied', applied_in: out.version } : n
+  );
+  appendChat(projectDir, {
+    role: 'editor',
+    text: r.say || `${out.version} is ready.`,
+    asks: r.asks || [],
+    version: out.version,
+    lessons,
+  });
   emit({ step: 'done', state: 'done', version: out.version, say: r.say || '', asks: r.asks || [], changed: true });
   return { ...out, changed: true, say: r.say, lessons, asks: r.asks || [] };
 }
@@ -269,10 +414,31 @@ export async function rerender(projectDir, emit = noop, opts = {}) {
   const errors = findings.filter((f) => f.level === 'error');
   if (errors.length) throw new Error('The plan cannot be rendered: ' + errors.map((e) => e.message).join(' '));
   writeJson(path.join(v.dir, 'edit.json'), edit);
-  emit({ step: 'render', state: 'working', text: opts.final ? 'Rendering the final' : 'Rendering a draft', progress: 0, version: v.id });
-  const out = await render(edit, { projectDir, sources: ctx.media, transcripts: ctx.transcripts, style: ctx.style.values, outDir: v.dir, draft: !opts.final }, { signal: opts.signal, onProgress: (p) => emit({ step: 'render', state: 'working', progress: p, version: v.id }) });
+  emit({
+    step: 'render',
+    state: 'working',
+    text: opts.final ? 'Rendering the final' : 'Rendering a draft',
+    progress: 0,
+    version: v.id,
+  });
+  const out = await render(
+    edit,
+    {
+      projectDir,
+      sources: ctx.media,
+      transcripts: ctx.transcripts,
+      style: ctx.style.values,
+      outDir: v.dir,
+      draft: !opts.final,
+    },
+    { signal: opts.signal, onProgress: (p) => emit({ step: 'render', state: 'working', progress: p, version: v.id }) }
+  );
   emit({ step: 'render', state: 'done', text: 'Rendered', version: v.id, progress: 1 });
-  const result = await check(edit, { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media }, v.dir);
+  const result = await check(
+    edit,
+    { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media },
+    v.dir
+  );
   emit({ step: 'check', state: 'done', version: v.id, check: result });
   emit({ step: 'done', state: 'done', version: v.id });
   return { version: v.id, file: out.file, check: result };
@@ -284,12 +450,16 @@ export async function learnStyle(projectDir, emit = noop, opts = {}) {
   if (opts.brief) ctx.brief = opts.brief;
   const provider = await activeProvider();
   if (!provider) throw new Error('Writing a style from references needs an AI. Run "hasami connect".');
-  emit({ step: 'style', state: 'working', text: `${provider.name} is writing your style from ${ctx.references.length} reference${ctx.references.length === 1 ? '' : 's'}` });
+  emit({
+    step: 'style',
+    state: 'working',
+    text: `${provider.name} is writing your style from ${ctx.references.length} reference${ctx.references.length === 1 ? '' : 's'}`,
+  });
   const { data } = await planStyle(ctx, { provider, signal: opts.signal });
-  if (data.style_doc) fs.writeFileSync(path.join(projectDir, 'style', 'STYLE.md'), String(data.style_doc).trim() + '\n');
+  if (data.style_doc)
+    fs.writeFileSync(path.join(projectDir, 'style', 'STYLE.md'), String(data.style_doc).trim() + '\n');
   if (data.style_patch) saveStyleValues(projectDir, deepMerge(ctx.style.raw, data.style_patch));
   appendChat(projectDir, { role: 'editor', text: data.say || 'Your style is written.' });
   emit({ step: 'style', state: 'done', text: data.say || 'Style written', say: data.say || '' });
   return data;
 }
-
