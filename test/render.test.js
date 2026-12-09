@@ -9,7 +9,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-test-'));
 process.env.HASAMI_HOME = path.join(tmp, 'home');
 process.env.HASAMI_NO_OPEN = '1';
 
-const { ffmpeg, ffmpegPath, probe } = await import('../src/ffmpeg.js');
+const { ffmpeg, ffmpegPath, ffprobePath, probe } = await import('../src/ffmpeg.js');
+const { execFileSync } = await import('node:child_process');
 const { check } = await import('../src/check.js');
 const { validateEdit } = await import('../src/plan.js');
 const {
@@ -58,9 +59,11 @@ before(async () => {
     path.join(src, 'talk.mp4'),
   ]);
   await ffmpeg(['-f', 'lavfi', '-i', 'color=c=teal:size=800x600', '-frames:v', '1', path.join(src, 'pic.png')]);
+  // A JPEG is full range: the render must still come out in standard range.
+  await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=800x600', '-frames:v', '1', path.join(src, 'shot.jpg')]);
   await ffmpeg(['-f', 'lavfi', '-i', 'sine=frequency=110', '-t', '8', path.join(src, 'bed.mp3')]);
   dir = createProject({ name: 'Test project' });
-  for (const f of ['talk.mp4', 'pic.png', 'bed.mp3']) importMedia(dir, path.join(src, f));
+  for (const f of ['talk.mp4', 'pic.png', 'shot.jpg', 'bed.mp3']) importMedia(dir, path.join(src, f));
   saveTranscript(dir, 'talk.mp4', {
     words: [
       { w: 'One', s: 0.5, e: 0.9 },
@@ -100,6 +103,7 @@ test('renders a plan with a push, an overlay, a title, captions and music, and t
         { src: 'talk.mp4', in: 0.4, out: 2.0, zoom: { from: 1, to: 1.2 } },
         { src: 'talk.mp4', in: 3.1, out: 4.4, zoom: 1.2, fit: 'cover' },
         { src: 'pic.png', in: 0, out: 1 },
+        { src: 'shot.jpg', in: 0, out: 1 },
       ],
       overlays: [{ src: 'pic.png', at: 0.6, dur: 0.9, layout: 'pip' }],
       titles: [{ text: 'A title', at: 0.1, dur: 1 }],
@@ -119,6 +123,18 @@ test('renders a plan with a push, an overlay, a title, captions and music, and t
   assert.ok(info.hasAudio);
   assert.ok(Math.abs(info.duration - edit.duration) < 0.2, `${info.duration} vs ${edit.duration}`);
   assert.ok(out.captions.length >= 2);
+  const color = execFileSync(ffprobePath(), [
+    '-v',
+    'error',
+    '-select_streams',
+    'v:0',
+    '-show_entries',
+    'stream=pix_fmt,color_range,color_space',
+    '-of',
+    'json',
+    out.file,
+  ]).toString();
+  assert.deepEqual(JSON.parse(color).streams[0], { pix_fmt: 'yuv420p', color_range: 'tv', color_space: 'bt709' });
   const result = await check(edit, ctx, v.dir);
   assert.equal(result.findings.filter((f) => f.level === 'error').length, 0, JSON.stringify(result.findings));
   assert.ok(Math.abs(result.measured.lufs - style.audio.target_lufs) < 1.5, `loudness ${result.measured.lufs}`);
