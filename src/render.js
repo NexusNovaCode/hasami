@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildAss, buildBackdropAss } from './captions.js';
-import { ffmpeg, ffmpegVersion } from './ffmpeg.js';
+import { ffmpeg, ffmpegVersion, LIMITED_RANGE } from './ffmpeg.js';
 import { buildCaptions, outputWords } from './plan.js';
 import { ensureDir } from './util.js';
 
@@ -212,7 +212,9 @@ export function buildRender(edit, ctx) {
     graph.push(`[${v}]ass=${assName}${fonts}[vsub]`);
     v = 'vsub';
   }
-  graph.push(`[${v}]format=yuv420p[vout]`);
+  // Standard video range (BT.709, limited). A JPEG still or screenshot is full range, and
+  // without this the whole render comes out full range, which some platforms reject.
+  graph.push(`[${v}]${LIMITED_RANGE}[vout]`);
 
   // Sound: voice, optional music ducked under it, optional sounds, then level to the target.
   let a = 'acat';

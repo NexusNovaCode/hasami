@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { requireFfmpeg } from './ffmpeg.js';
+import { LIMITED_RANGE, requireFfmpeg } from './ffmpeg.js';
 import { exists, IS_WIN, which } from './util.js';
 
 export function findBrowser() {
@@ -177,6 +177,8 @@ export async function recordPage(pageFile, opts) {
         String(fps),
         '-i',
         'pipe:0',
+        '-vf',
+        LIMITED_RANGE,
         '-c:v',
         'libx264',
         '-preset',

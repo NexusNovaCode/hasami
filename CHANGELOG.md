@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Videos now come out in standard video range (limited, BT.709). Before, a JPEG picture or screenshot in the edit made the whole video full range, and TikTok refused to post it.
+
 ## 0.1.0 (2026-12-08)
 
 First version.

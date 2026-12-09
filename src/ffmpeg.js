@@ -3,6 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { run, runOk, which } from './util.js';
 
+// The last filter before encoding a finished video: standard range (limited, BT.709),
+// tagged so players and platforms read the colours right.
+export const LIMITED_RANGE =
+  'scale=out_range=tv:out_color_matrix=bt709,format=yuv420p,' +
+  'setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709';
+
 // Homebrew's plain "ffmpeg" has no libass (captions); "ffmpeg-full" does but is not put on PATH.
 const BREW_FULL = ['/opt/homebrew/opt/ffmpeg-full/bin', '/usr/local/opt/ffmpeg-full/bin'];
 function brewFull(name) {
