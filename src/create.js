@@ -86,7 +86,9 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   const clean = validateScenes(scenes, duration, ctx.media, ctx.style.values);
   const file = opts.reuseScenes || nextName(projectDir, 'scenes', 'mp4');
   emit({ step: 'scenes', state: 'working', text: `Drawing ${clean.scenes.length} scenes`, progress: 0 });
-  const started = Date.now();
+  const waiting = () =>
+    emit({ step: 'scenes', state: 'working', text: 'Waiting for another video to finish: one is drawn at a time' });
+  let started = 0;
   let last = 0;
   await renderScenes(
     clean.scenes,
@@ -101,7 +103,9 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
     },
     {
       signal: opts.signal,
+      onWait: waiting,
       onProgress: (p) => {
+        started ||= Date.now();
         if (p - last >= 0.04 || p === 1) {
           last = p;
           emit({ step: 'scenes', state: 'working', progress: p });
@@ -109,7 +113,7 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
       },
     }
   );
-  learnTiming('scene_x', (Date.now() - started) / 1000 / duration);
+  if (started) learnTiming('scene_x', (Date.now() - started) / 1000 / duration);
   emit({ step: 'scenes', state: 'done', text: `${clean.scenes.length} scenes drawn` });
   // Sound design: what happens on screen decides where a sound goes. A style can turn it off ("sfx": { "enabled": false }).
   const sfxStyle = ctx.style.values.sfx || {};
@@ -134,7 +138,10 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   const asks = sfxStyle.enabled === false ? 0 : clean.scenes.reduce((n, s) => n + (s.sounds?.length || 0), 0);
   if (asks) {
     emit({ step: 'sound', state: 'working', text: 'Making the sounds of what is on screen' });
-    const made = await placeSounds(projectDir, clean.scenes, duration, { signal: opts.signal });
+    const made = await placeSounds(projectDir, clean.scenes, duration, {
+      signal: opts.signal,
+      onWait: () => emit({ step: 'sound', state: 'working', text: 'Waiting for another video to finish first' }),
+    });
     // a real sound stands alone: no click or whoosh on top of it
     cues = cues.filter((c) => !made.cues.some((m) => Math.abs(m.at - c.at) < 0.35));
     cues.push(...made.cues);
@@ -393,7 +400,11 @@ export async function redrawScenesForFinal(projectDir, version, emit = noop, opt
   await renderScenes(
     version.scenes,
     { projectDir, media, style, format: style.format, duration: version.edit.duration, out: tmp, draft: false },
-    { signal: opts.signal, onProgress: (p) => emit({ step: 'scenes', state: 'working', progress: p }) }
+    {
+      signal: opts.signal,
+      onWait: () => emit({ step: 'scenes', state: 'working', text: 'Waiting for another video to finish first' }),
+      onProgress: (p) => emit({ step: 'scenes', state: 'working', progress: p }),
+    }
   );
   fs.renameSync(tmp, file); // the media cache is keyed on size and time, so the new file is probed again
   emit({ step: 'scenes', state: 'done', text: 'Scenes drawn at full size' });

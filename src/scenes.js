@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { recordPage } from './browser.js';
+import { oneAtATime } from './busy.js';
 import { checkShots, direct } from './direct.js';
 import { cleanSounds } from './foley.js';
 import { listModels } from './models.js';
@@ -63,7 +64,18 @@ export const PART_MATS = [
   'wood',
   'cast',
 ];
-export const PLACES = ['studio', 'counter', 'kitchen', 'desk'];
+export const PLACES = [
+  'studio',
+  'counter',
+  'kitchen',
+  'desk',
+  'workbench',
+  'home',
+  'bedroom',
+  'bathroom',
+  'garage',
+  'lab',
+];
 export const METRE = 4.8; // the scene's units in one metre of a real place (K in scenes/stage3d.js)
 const MAX_PARTS = 90;
 const MAX_COPIES = 400; // pieces in one object once repeats are counted
@@ -403,7 +415,7 @@ export async function renderScenes(scenes, ctx, opts = {}) {
   const logo = st.brand?.logo && ctx.media[st.brand.logo];
   if (logo) data.logo = pathToFileURL(path.resolve(ctx.projectDir, logo.rel)).href;
   ensureDir(path.dirname(ctx.out));
-  return recordPage(RUNTIME, {
+  const how = {
     width: data.width,
     height: data.height,
     fps: ctx.draft ? Math.min(24, ctx.format.fps) : ctx.format.fps,
@@ -412,11 +424,13 @@ export async function renderScenes(scenes, ctx, opts = {}) {
     data,
     onProgress: opts.onProgress,
     signal: opts.signal,
-  });
+  };
+  return oneAtATime(() => recordPage(RUNTIME, how), { signal: opts.signal, onWait: opts.onWait });
 }
 
 /** Record any page that defines window.__seek(seconds): a three.js scene, an SVG animation, anything a browser can draw. */
 export async function renderPage(pageFile, { width, height, fps = 30, duration, out, onProgress, signal }) {
   if (!exists(pageFile)) throw new Error(`Page not found: ${pageFile}`);
-  return recordPage(path.resolve(pageFile), { width, height, fps, duration, out, onProgress, signal });
+  const how = { width, height, fps, duration, out, onProgress, signal };
+  return oneAtATime(() => recordPage(path.resolve(pageFile), how), { signal });
 }

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { cleanest, cleanSounds, finishTake, placeSounds, soundName } from '../src/foley.js';
+import { oneAtATime } from '../src/busy.js';
+import { setConfig } from '../src/config.js';
+import { aloud, cleanest, cleanSounds, finishTake, placeSounds, soundName } from '../src/foley.js';
 import { addModel, listModels, modelPieces, modelsText } from '../src/models.js';
 import { cleanParts, METRE, validateScenes } from '../src/scenes.js';
 
@@ -130,6 +133,13 @@ test('the cleanest take is kept, a silent one never, and it starts where its sou
   assert.ok(Math.max(...done.left.slice(0, 4800)) > 0.05);
 });
 
+test('a sound is asked for at full strength, and its words stay a sentence', () => {
+  assert.equal(aloud('a fridge motor starting with a soft thunk'), 'a fridge motor starting with a thunk');
+  assert.equal(aloud('a quiet engine idling, low and steady'), 'an engine idling, low and steady');
+  assert.equal(aloud('a quiet kitchen at night with one low hum'), 'a kitchen at night with one low hum');
+  assert.equal(aloud('software beeping softly'), 'software beeping');
+});
+
 test('sounds are checked, and left out with a reason when there is no sound maker', async () => {
   const s = cleanSounds([{ at: 1, say: ' a  click ' }, { at: 'x', say: 'no' }, { at: 2 }], 5);
   assert.deepEqual(s, [{ at: 1, say: 'a click', seconds: 2, level: -16 }]);
@@ -137,4 +147,54 @@ test('sounds are checked, and left out with a reason when there is no sound make
   const out = await placeSounds(process.env.HASAMI_HOME, [{ sounds: s }], 5);
   assert.equal(out.cues.length, 0);
   assert.match(out.notes[0], /no sound maker/);
+});
+
+test('one heavy job runs at a time, a dead holder is passed over, and a stop ends the wait', async () => {
+  process.env.HASAMI_TURN_FILE = path.join(process.env.HASAMI_HOME, 'turn.json');
+  const log = [];
+  let waited = 0;
+  const job = (n) => () =>
+    new Promise((r) => {
+      log.push(`${n} in`);
+      setTimeout(() => r(log.push(`${n} out`)), 60);
+    });
+  await Promise.all([1, 2, 3].map((n) => oneAtATime(job(n), { onWait: () => waited++ })));
+  for (let i = 0; i < log.length; i += 2) assert.equal(log[i].replace('in', 'out'), log[i + 1]);
+  assert.equal(log.length, 6);
+  assert.equal(waited, 2);
+  assert.equal(fs.existsSync(process.env.HASAMI_TURN_FILE), false);
+
+  await assert.rejects(
+    oneAtATime(() => Promise.reject(new Error('broke'))),
+    /broke/
+  );
+  assert.equal(fs.existsSync(process.env.HASAMI_TURN_FILE), false);
+
+  const gone = spawnSync(process.execPath, ['-e', '0']).pid;
+  fs.writeFileSync(process.env.HASAMI_TURN_FILE, JSON.stringify({ pid: gone, id: 'x' }));
+  assert.equal(await oneAtATime(async () => 'ran'), 'ran');
+
+  fs.writeFileSync(process.env.HASAMI_TURN_FILE, JSON.stringify({ pid: process.pid, id: 'x' }));
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 50);
+  await assert.rejects(
+    oneAtATime(async () => 'never', { signal: stop.signal }),
+    /Stopped/
+  );
+  fs.rmSync(process.env.HASAMI_TURN_FILE);
+});
+
+test('a sound maker that fails says why in words, not with its progress bar', async () => {
+  const dir = fs.mkdtempSync(path.join(process.env.HASAMI_HOME, 'p-'));
+  fs.mkdirSync(path.join(dir, 'media'));
+  const maker = path.join(dir, 'maker.mjs');
+  fs.writeFileSync(
+    maker,
+    'process.stderr.write("CUDA out of memory\\r  2%|2  | 1/50 [00:04<04:01]\\r  4%|4 | 2/50"); process.exitCode = 1;'
+  );
+  setConfig({ sound: { command: `"${process.execPath}" "${maker}" {list}` } });
+  const { cues, notes } = await placeSounds(dir, [{ sounds: [{ at: 1, say: 'a bell', seconds: 1 }] }], 10);
+  setConfig({ sound: null });
+  assert.equal(cues.length, 0);
+  assert.equal(notes[0], 'The sound maker stopped: CUDA out of memory');
 });

@@ -4,10 +4,14 @@
 
 - A cold read for videos made from words: before the voice is recorded, a fresh AI that knows nothing about the subject hears the script once and says where it was lost or bored; those lines are rewritten once. It adds up to two short AI calls to a first version. Turn it off in a style with `"cold_read": false`.
 - A free, more lively voice for people with an NVIDIA graphics card: describe the narrator in words and Qwen3-TTS makes it, on your computer (`hasami voice use qwen`).
-- 3D scenes look much more real. Light comes from everywhere, so gaps and corners go softly dark. Things are made of real materials (brushed steel, copper, enamel, rubber, wood), objects can have up to 90 parts with screws, coils, gears and printed plates, and doors swing on hinges. The desk and the kitchen floor are real wood.
+- 3D scenes look much more real. Light comes from everywhere, so gaps and corners go softly dark. Things are made of real materials (brushed steel, copper, enamel, rubber, wood), objects can have up to 90 parts with screws, coils, gears and printed plates, and doors swing on hinges. Worktops, floors and tables are real scanned stone and wood.
+- Small things stand on a table in a real room: `desk`, `workbench`, `home`, `bedroom`, `bathroom`, `garage` and `lab`. Soft panels of light shape them, metal shines like metal, and a photograph of the room sits dark and out of focus behind.
 - A new place, `kitchen`: a fridge or a washer stands on the floor at its real size.
 - Your own 3D models in scenes: `hasami models add <file.glb>`.
 - Real sounds of what is on screen (a motor, a switch), made from words by a sound maker you install: docs/SOUNDS.md. Off until you set one up.
+- One heavy job at a time: drawing scenes and making sounds wait for each other, also between two Hasami windows. Two at once could fill the graphics card and freeze the computer.
+- A close-up always shows what it is about. When a door or a wall stands in the way, the camera moves to an angle that sees it, or the wall turns to clear glass. A case that comes off to show the inside stays as clear glass, so its parts no longer hang in the air.
+- When a real sound could not be made, the report says so.
 - Fewer deep hits: a slow voice that rests after every sentence no longer gets a thud at each rest, only at its longest pauses.
 - `hasami frames --cuts` shows the frames around every cut, so a flash or a jump is easy to see.
 - The check points out a line said twice in a row (a false start the cut kept).

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { oneAtATime } from './busy.js';
 import { getConfig } from './config.js';
 import { requireFfmpeg } from './ffmpeg.js';
 import { writeStereoWav } from './score.js';
@@ -14,9 +15,11 @@ import { clamp, ensureDir, exists, home, ROOT, round, run } from './util.js';
 const RATE = 48000;
 const TAKES = 2;
 const SILENT_DB = -45; // a take whose loudest moment is under this came back empty
+const SHORTEST = 2.5; // a maker asked for under a second often returns nothing
 const LEVEL = -20; // every kept sound's loudest moment, so a level in a plan means the same for all of them
 const CLOSE = ', close recording, dry, realistic, clean, no music, no voice';
 const MAX_PER_VIDEO = 10;
+const LIMIT_MIN = 20; // the longest a sound maker may take, from when its turn comes
 
 /** The person's sound maker, or null. The command gets {list}: a JSON file of [{ out, prompt, seconds, seed }]. */
 export function soundMaker() {
@@ -39,6 +42,17 @@ export function cleanSounds(sounds, duration) {
       };
     });
 }
+
+/** The same sound, asked for at full strength. "A soft thunk" or "a quiet hum" comes back nearly silent from a sound
+ *  maker (measured: 28 dB under the same words without "soft"); how loud it is in the video is `level`'s job. */
+export const aloud = (say) =>
+  say
+    .replace(/\bin an? (quiet|silent|still|hushed)\b/gi, 'in a')
+    .replace(/\b(very |almost )?(soft|quiet|silent|faint|gentle|subtle|hushed|muted|distant)(ly)?\b,?\s*/gi, '')
+    .replace(/\ba (?=[aeiou])/gi, 'an ')
+    .replace(/\ban (?=[^aeiou\s])/gi, 'a ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** The name a sound is kept under: its words and its length. */
 export function soundName({ say, seconds }) {
@@ -117,13 +131,22 @@ async function decode(file) {
   return { left, right };
 }
 
+/** The last thing a program said that is not a progress bar. */
+const lastLine = (text) =>
+  (text || '')
+    .split(/[\r\n]+/)
+    .map((x) => x.trim())
+    .filter((x) => x && !/\d+%\|/.test(x))
+    .pop()
+    ?.slice(0, 200) || '';
+
 const split = (line) => (line.match(/"[^"]*"|\S+/g) || []).map((p) => p.replace(/^"|"$/g, ''));
 
 /**
  * Make what scenes ask for and put it in the project. Returns { cues, notes }: the sounds that are there, as plan
  * entries, and in plain words what was left out.
  */
-export async function placeSounds(projectDir, scenes, duration, { signal } = {}) {
+export async function placeSounds(projectDir, scenes, duration, { signal, onWait } = {}) {
   const asked = scenes.flatMap((s) => cleanSounds(s.sounds, duration)).slice(0, MAX_PER_VIDEO);
   const notes = [];
   if (!asked.length) return { cues: [], notes };
@@ -142,8 +165,8 @@ export async function placeSounds(projectDir, scenes, duration, { signal } = {})
         Array.from({ length: TAKES }, (_, k) => ({
           name: n,
           out: path.join(tmp, `${i}-${k}.wav`),
-          prompt: a.say + CLOSE,
-          seconds: a.seconds,
+          prompt: aloud(a.say) + CLOSE,
+          seconds: Math.max(SHORTEST, a.seconds), // finishTake cuts it to what was asked
           seed: 11 + 7 * k,
         }))
       );
@@ -151,12 +174,14 @@ export async function placeSounds(projectDir, scenes, duration, { signal } = {})
       fs.writeFileSync(list, JSON.stringify(jobs.map(({ name, ...j }) => j)));
       const fill = { list, hasami: ROOT };
       const [cmd, ...args] = split(maker.command).map((p) => p.replace(/\{(list|hasami)\}/g, (_, k) => fill[k]));
-      const res = await run(cmd, args, { signal, timeout: 20 * 60 * 1000 });
+      const res = await oneAtATime(() => run(cmd, args, { signal, timeout: LIMIT_MIN * 60 * 1000 }), {
+        signal,
+        onWait,
+      });
       if (signal?.aborted) throw new Error('Stopped.');
-      if (res.code !== 0)
-        notes.push(
-          `The sound maker stopped: ${(res.err || res.out || '').trim().split('\n').slice(-1)[0].slice(0, 200)}`
-        );
+      if (res.killed) notes.push(`The sound maker was stopped: it took longer than ${LIMIT_MIN} minutes.`);
+      else if (res.code !== 0)
+        notes.push(`The sound maker stopped: ${lastLine(res.err) || lastLine(res.out) || `exit ${res.code}`}`);
       for (const [n, a] of missing) {
         const takes = [];
         for (const j of jobs) if (j.name === n && exists(j.out)) takes.push(await decode(j.out).catch(() => null));

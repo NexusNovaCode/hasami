@@ -6,7 +6,7 @@ Hasami already places whooshes, clicks and hits. A scene can also ask for the re
 
 ## The one we use
 
-[MOSS-SoundEffect](https://github.com/OpenMOSS/MOSS-TTS) v2: free, open (Apache 2.0), runs on your own computer. It needs an NVIDIA graphics card. On an RTX 3090 one take is about 12 seconds of work, and Hasami makes two takes of each sound and keeps the cleaner one. Check the licence at its source before you rely on it.
+[MOSS-SoundEffect](https://github.com/OpenMOSS/MOSS-TTS) v2: free, open (Apache 2.0), runs on your own computer. It needs an NVIDIA graphics card. On an RTX 3090 one take is about 12 seconds of work, and Hasami makes two takes of each sound and keeps the cleaner one. Check the licence at its source before you rely on it. The model alone is about 10 GB, so close games and other programs that use the graphics card first: when its memory is full, the work slows down a lot and the computer can freeze. Hasami itself makes one thing at a time.
 
 1. Install it in its own Python environment, as its page says, and download the model.
 2. Put this in `config.json` in your Hasami folder:

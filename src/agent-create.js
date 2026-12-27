@@ -118,7 +118,7 @@ export async function planScenes(ctx, opts = {}) {
     modelsText(),
     soundMaker()
       ? `# Real sounds
-A sound maker is set up. A scene may carry the real sound of what it shows: "sounds": [{ "at": 9.2, "say": "a fridge motor starting with a soft thunk, then a low hum", "seconds": 2.5, "level": -16 }]. Three to six in the whole video, only where the picture shows the thing that makes it, on the word that names it. Say one sound with its shape ("one firm click", "three short beeps"). "level" is dB against the voice: about -12 for a click or a clunk in a pause, -22 to -26 for a hum under words.`
+A sound maker is set up. A scene may carry the real sound of what it shows: "sounds": [{ "at": 9.2, "say": "a fridge motor starting with a thunk, then a low hum", "seconds": 2.5, "level": -16 }]. Three to six in the whole video, only where the picture shows the thing that makes it, on the word that names it. Say one sound with its shape ("one firm click", "three short beeps"). Never write soft, quiet or faint: the sound comes back empty; "level" makes it quiet. "level" is dB against the voice: about -12 for a click or a clunk in a pause, -22 to -26 for a hum under words.`
       : '',
     methodsBlock(['DIRECTING.md', 'MOTION.md']),
     `# Frame\n${ctx.format.width}x${ctx.format.height}. Captions of the narration are burned in under the scenes by the renderer, so a scene never needs to repeat the spoken sentence.`,

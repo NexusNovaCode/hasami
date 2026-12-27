@@ -125,8 +125,74 @@ async function loadWood() {
   }
 }
 
+// ---------- a table in a real room (Studio-Core places.json and film_blender.py): the small thing's place ----------
+// A scanned surface at its real size under the thing, soft cards of light round it, and a photograph of a real room far
+// behind, dim and out of focus. `look`: where across the photograph the lens faces; `tile`: the surface's width, metres.
+const BENCH = {
+  workbench: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.5, mat: true },
+  desk: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.09 },
+  home: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.13 },
+  bedroom: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.72 },
+  bathroom: { surface: 'marble', tile: 0.9, shade: [0.64, 0.64, 0.67], contrast: 1.2, look: 0.12 },
+  garage: { surface: 'concrete', tile: 1.2, shade: [0.35, 0.35, 0.38], contrast: 1.4, look: 0.55, mat: true },
+  lab: { surface: 'steel', tile: 0.8, shade: [0.48, 0.5, 0.54], contrast: 1.2, look: 0.15 },
+};
+/** The cards: where, facing where, half sizes, colour and strength; the thing is about 2 across at the middle. */
+const CARDS = [
+  [[-4.2, 5.6, 3.2], [0, 0.8, 0], 1.7, 1.2, [9.5, 8.7, 7.6]], // the warm key
+  [[4.6, 3.4, -3.4], [0, 1, 0], 0.35, 2.3, [9, 10.4, 12.6]], // a cool strip that draws the edges
+  [[1.6, 7.2, -1.2], [0, 0.5, 0], 2.4, 0.55, [3.6, 3.8, 4.2]],
+  [[4.8, 1.8, 4.4], [0, 0.8, 0], 0.5, 1.1, [1.5, 1.3, 1.1]],
+  [[-4.8, 5.2, -5.6], [0, 1, 0], 3.4, 1.5, [1.15, 1.2, 1.32]], // a dim one the shiny faces look into
+];
+const BENCH_MAPS = {};
+async function loadBenches() {
+  if (!REAL) return;
+  const places = [...new Set((D.scenes || []).map((s) => s.place))];
+  const names = places.filter((p) => BENCH[p]);
+  const get = async (path) => {
+    try {
+      return await new THREE.TextureLoader().loadAsync(new URL(path, import.meta.url).href);
+    } catch {
+      return null; // plain colour, or a dark room
+    }
+  };
+  await Promise.all(
+    names.map(async (n) => {
+      const b = BENCH[n];
+      const [room, color, normal, roughness] = await Promise.all([
+        get(`./backdrops/${n}.jpg`),
+        ...['color', 'normal', 'roughness'].map((k) => get(`./surfaces/${b.surface}-${k}.jpg`)),
+      ]);
+      if (color) color.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [color, normal, roughness]) {
+        if (!t) continue;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = 8;
+      }
+      BENCH_MAPS[n] = { room, color, normal, roughness };
+    })
+  );
+  if (places.some((p) => p === 'kitchen' || p === 'counter'))
+    for (const n of ['marble', 'concrete']) {
+      const [color, normal, roughness] = await Promise.all(
+        ['color', 'normal', 'roughness'].map((k) => get(`./surfaces/${n}-${k}.jpg`))
+      );
+      if (color) color.colorSpace = THREE.SRGBColorSpace;
+      BENCH_MAPS[n] = { color, normal, roughness };
+    }
+}
+// The film's curve (ACES as Narkowicz fitted it): deep blacks, highlights that roll off instead of clipping.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 x = max(color * toneMappingExposure, 0.0);
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }`
+);
+
 async function build() {
-  await Promise.all([loadModels(D.models), loadWood()]);
+  await Promise.all([loadModels(D.models), loadWood(), loadBenches()]);
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -406,6 +472,25 @@ async function build() {
     m.roughness = Math.min(1, m.roughness * 1.6);
     return m;
   }
+  /** A scanned surface on a material, `rx` by `ry` repeats of it, its colour multiplied by `shade`. */
+  function scanned(m, maps, rx, ry, shade) {
+    if (!maps?.color) return m;
+    const put = (t) => {
+      if (!t) return null;
+      const c = t.clone();
+      c.wrapS = c.wrapT = THREE.RepeatWrapping;
+      c.repeat.set(rx, ry);
+      c.anisotropy = 8;
+      c.needsUpdate = true;
+      return c;
+    };
+    m.color.setRGB(...shade);
+    m.map = put(maps.color);
+    m.normalMap = put(maps.normal);
+    m.roughnessMap = put(maps.roughness);
+    m.roughness = 1;
+    return m;
+  }
   function tileTex() {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
@@ -449,6 +534,12 @@ async function build() {
       g.visible = false;
       scene.add(g);
       return (PLACES[name] = { group: g, lamps, kitchen: true, onFloor: true, eyeY: EYE * K });
+    }
+    if (REAL && BENCH[name]) {
+      g.visible = false;
+      scene.add(g);
+      // a table is about 0.74 m high; the eye is that of a person standing over it
+      return (PLACES[name] = { group: g, lamps, bench: BENCH[name], maps: BENCH_MAPS[name], eyeY: (EYE - 0.74) * K });
     }
     if (name === 'counter') {
       const top = shadow(
@@ -519,7 +610,7 @@ async function build() {
         g.add(L, L.target);
         lamps.push(L);
       }
-    } else if (name === 'desk') {
+    } else {
       const top = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(14, 0.16, 4.2),
@@ -581,16 +672,130 @@ async function build() {
     return (PLACES[name] = { group: g, lamps, eyeY: REAL && name === 'desk' ? (EYE - 0.74) * K : null });
   }
 
+  /** The table and the room behind it, once every thing shown on it is known. */
+  function dressBench(place, boxes) {
+    const { bench: b, maps, group: grp } = place;
+    let half = 0.3; // how far the largest thing shown here reaches from the middle
+    for (const x of boxes) half = Math.max(half, -x.min.x, x.max.x, -x.min.z, x.max.z);
+    // the cards stand close, so their light falls away over the table: what is far from the thing goes dark
+    const pool = (sh, repX, repY) => {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `vec2 fromThing = (vMapUv / vec2(${repX.toFixed(4)}, ${repY.toFixed(4)}) - 0.5) * vec2(30.0, 16.0) + vec2(0.0, 2.0);
+        outgoingLight *= 0.12 + 0.88 / pow(1.0 + dot(fromThing, fromThing) / ${(half * half * 14).toFixed(4)}, 1.5);
+        #include <opaque_fragment>`
+      );
+    };
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 1 });
+    m.color.setRGB(...(maps?.color ? b.shade : [0.03, 0.02, 0.016]));
+    if (maps) {
+      const w = 30,
+        d = 16,
+        put = (t) => {
+          if (!t) return null;
+          const c = t.clone();
+          c.repeat.set(w / (b.tile * K), d / (b.tile * K));
+          c.needsUpdate = true;
+          return c;
+        };
+      m.map = put(maps.color);
+      m.normalMap = put(maps.normal);
+      m.roughnessMap = put(maps.roughness);
+      if (m.map)
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            diffuseColor.rgb = diffuse * pow(max(diffuseColor.rgb / max(diffuse, vec3(1e-4)), 0.0), vec3(${b.contrast.toFixed(3)}));`
+          );
+          pool(sh, 30 / (b.tile * K), 16 / (b.tile * K));
+        };
+    }
+    const top = new THREE.Mesh(new RoundedBoxGeometry(30, 0.5, 16, 2, 0.02), m);
+    // the box's own top face carries the pattern; the thing stands on y = 0
+    top.position.set(0, -0.252, -2);
+    top.receiveShadow = true;
+    grp.add(top);
+    place.floor = top;
+    if (b.mat) {
+      const mat = new THREE.Mesh(
+        new RoundedBoxGeometry(half * 3.9, 0.02, half * 3.2, 2, 0.008),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(0.02, 0.023, 0.03),
+          roughness: 0.7,
+          envMapIntensity: 0.45,
+        })
+      );
+      mat.position.set(0, -0.0105, 0);
+      top.position.y -= 0.016;
+      mat.receiveShadow = true;
+      mat.userData.under = true;
+      grp.add(mat);
+    }
+    if (maps?.room) {
+      const far = new THREE.Mesh(
+        new THREE.SphereGeometry(150, 48, 32),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: false,
+          uniforms: { room: { value: maps.room }, look: { value: b.look } },
+          vertexShader:
+            'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+          // the photograph is kept as (light / 0.8) ^ 0.4, so its lamps stay brighter than its walls
+          fragmentShader: `uniform sampler2D room; uniform float look; varying vec3 d;
+            void main(){ vec3 n = normalize(d);
+              float u = fract(look + atan(n.x, -n.z) / 6.2831853);
+              // a camera looking down at a table would see the photograph's floor: the room is lowered into view
+              float v = min(0.98, 0.58 + asin(clamp(n.y, -1.0, 1.0)) / 3.14159265);
+              gl_FragColor = vec4(0.8 * pow(textureLod(room, vec2(u, v), 0.0).rgb, vec3(2.5)), 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+        })
+      );
+      far.userData.room = true;
+      place.far = far;
+      grp.add(far);
+    }
+    place.env = cardLight();
+  }
+  /** What shiny things on the table mirror: the cards, in a dark room. */
+  let cardsTex = null;
+  function cardLight() {
+    if (cardsTex) return cardsTex;
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0.03, 0.033, 0.042);
+    for (const [at, to, u, v, e] of CARDS) {
+      const card = new THREE.Mesh(
+        new THREE.PlaneGeometry(2 * u, 2 * v),
+        new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          uniforms: { e: { value: V(...e) } },
+          vertexShader:
+            'varying vec2 p; void main(){ p = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+          // bright in the middle and falling off, as a lamp behind cloth
+          fragmentShader:
+            'uniform vec3 e; varying vec2 p; void main(){ gl_FragColor = vec4(e * mix(1.9, 0.12, smoothstep(0.0, 0.62, length(p - 0.5))), 1.0); }',
+        })
+      );
+      card.position.set(...at);
+      card.lookAt(...to);
+      s.add(card);
+    }
+    cardsTex = new THREE.PMREMGenerator(renderer).fromScene(s, 0.01, 0.1, 100, { position: V(0, 0.6, 0) }).texture;
+    return cardsTex;
+  }
+
   // ---------- the realistic kitchen (Studio-Core sets.js, the "counter" stand) ----------
   // Dark and cool-neutral: graphite fronts, a dark stone worktop, a charcoal wall, a near-black floor. The style's
   // signal colours (heat, charge) stay the only strong colours on screen.
   const KITCHEN = {
     colours: {
-      front: '#202125',
-      carcass: '#121316',
+      front: '#2d3138',
+      carcass: '#191b1f',
       top: '#1e1f22',
-      wall: '#1b1c1f',
-      tile: '#26282c',
+      wall: '#33353a',
+      tile: '#3b3e44',
       floor: '#121315',
       metal: '#7d8086',
       hall: '#0f1012',
@@ -600,9 +805,9 @@ async function build() {
       socket: '#3a3b3e',
       sink: '#55585e',
     },
-    strip: { colour: '#f2f0ec', power: 1.1 }, // a neutral strip under the wall cabinets: never the orange of heat
+    strip: { colour: '#ffe3c2', power: 1.9 }, // a soft warm white under the wall cabinets, against the cool of the room
     hall: { colour: '#e9e4dc', power: 0.9 },
-    bulb: { colour: '#f4e6d4', power: 0.35 }, // the pendants: a near-neutral warm white, small
+    bulb: { colour: '#ffdcb0', power: 0.6 }, // the pendants: a near-neutral warm white, small
     aperture: 0.025, // a real room is softened, not melted (0.06 read as tilt-shift, a miniature)
   };
   /** The pieces of a kitchen run (metres, the room's frame: x along the wall, 0 = the thing's centre; y up from the
@@ -773,7 +978,7 @@ async function build() {
       grp.add(far);
     }
     // the wall, with the doorway cut out of it
-    const wallH = 3.6, // past the top of an upright frame, so no black void above the cupboards
+    const wallH = 7, // past the top of an upright frame, so no black void above the cupboards
       wallMat = M('wall');
     const left = new THREE.Mesh(new THREE.PlaneGeometry(12 * K, wallH * K), wallMat);
     left.position.copy(at(hall.x - hall.w / 2 - 6, wallH / 2, 0));
@@ -781,7 +986,15 @@ async function build() {
     right.position.copy(at(hall.x + hall.w / 2 + 3, wallH / 2, 0));
     const lintel = new THREE.Mesh(new THREE.PlaneGeometry(hall.w * K, (wallH - hall.h) * K), wallMat);
     lintel.position.copy(at(hall.x, hall.h + (wallH - hall.h) / 2, 0));
-    for (const x of [left, right, lintel]) {
+    // the room's two ends, for a camera that looks along the run
+    const ends = [-1, 1].map((side) => {
+      const end = new THREE.Mesh(new THREE.PlaneGeometry(20 * K, wallH * K), wallMat);
+      end.position.copy(at(side * (halfW / K + (side < 0 ? 3.2 : 5)), wallH / 2, 4));
+      end.rotation.y = -side * (Math.PI / 2);
+      end.userData.end = true; // seen from the front and from behind
+      return end;
+    });
+    for (const x of [left, right, lintel, ...ends]) {
       x.receiveShadow = true;
       grp.add(x);
     }
@@ -791,7 +1004,10 @@ async function build() {
     floorMat.envMapIntensity = 0.08;
     M('top').envMapIntensity = 0.06; // the worktop too: a glossy top mirrored the studio, not this dark room
     const fl = new THREE.Mesh(new THREE.PlaneGeometry(16 * K, 20 * K), floorMat);
-    boards(floorMat, 16 / 1.8, 20 / 1.8, 0.42);
+    // stone, at its real size: a wood scan stretched to floor size gave grain as wide as a hand
+    if (BENCH_MAPS.concrete?.color) scanned(floorMat, BENCH_MAPS.concrete, 16 / 1.4, 20 / 1.4, [0.09, 0.09, 0.1]);
+    else boards(floorMat, 16 / 0.6, 20 / 0.6, 0.42);
+    scanned(M('top'), BENCH_MAPS.marble, 4, 0.7, [0.2, 0.2, 0.22]);
     fl.rotation.x = -Math.PI / 2;
     fl.position.copy(at(0, -0.001, 2));
     fl.receiveShadow = true;
@@ -806,7 +1022,7 @@ async function build() {
     place.group.updateMatrixWorld(true);
     const pieces = [];
     place.group.traverse((o) => {
-      if (!o.isMesh || o === place.floor) return;
+      if (!o.isMesh || o === place.floor || o.userData.room || o.userData.under) return;
       o.material = o.material.clone();
       pieces.push({ o, box: new THREE.Box3().setFromObject(o), base: o.material.opacity, tr: o.material.transparent });
     });
@@ -818,7 +1034,7 @@ async function build() {
       // seen from behind, the run the thing stands in would hide it: the other side of the room shows instead
       const behind = place.onFloor && eye.z < aims[0].z;
       for (const pc of pieces) {
-        if (place.onFloor && Boolean(pc.o.userData.far) !== behind) {
+        if (place.onFloor && !pc.o.userData.end && Boolean(pc.o.userData.far) !== behind) {
           pc.o.visible = false;
           continue;
         }
@@ -941,7 +1157,7 @@ async function build() {
   const SIZE = { wide: 1.12, medium: 0.92, close: 0.6, insert: 0.42 };
   // In a real room the place is part of the story: a wide shows the room round the thing, as Brain Sized opens.
   // a tall thing is framed by its own height and width, so a fridge fills an upright frame
-  const TALL_SIZE = { wide: 1.3, medium: 1.0, close: 0.6, insert: 0.42 };
+  const TALL_SIZE = { wide: 1.12, medium: 0.95, close: 0.6, insert: 0.42 };
   const ROOM_SIZE = { wide: 2.0, medium: 1.35, close: 0.72, insert: 0.45 };
   const PACE = { quick: [0.7, 1.15], normal: [0.85, 1], slow: [1, 0.75], calm: [0.6, 0.6] };
   const sph = (az, el) =>
@@ -958,7 +1174,7 @@ async function build() {
       tight && part
         ? Math.max(
             fit(part.radius) * (size === 'insert' ? 1.25 : 1.7),
-            fit(F.radius) * (F.fit ? 0.12 : size === 'insert' ? 0.34 : 0.48)
+            fit(F.radius) * (F.fit ? 0.12 : (size === 'insert' ? 0.34 : 0.48) * (inRoom ? 0.55 : 1))
           )
         : (F.fit || fit(F.radius)) * (F.fit ? TALL_SIZE : inRoom ? ROOM_SIZE : SIZE)[size];
     dist *= Number(vw.dist) > 0 ? clamp(Number(vw.dist), 0.4, 2.5) : 1;
@@ -972,9 +1188,13 @@ async function build() {
     const dir = az0 < 0 ? 1 : -1; // turn toward the front, never away past the side
     const move = vw.move || 'arc';
     const curve = s.at < 0.05 ? ramp : glide;
-    const R = F.radius;
+    // how far a move travels: on a close-up, by what is in the frame and not by the size of the whole thing
+    const R = tight && part ? Math.min(F.radius, dist * 0.3) : F.radius;
     return {
       target,
+      landAt,
+      az: az0,
+      el: el0,
       cam(lt) {
         const p = curve(lt / landAt),
           after = Math.max(0, lt - landAt);
@@ -1036,6 +1256,117 @@ async function build() {
       },
     };
   }
+
+  /** Can the lens see what the shot is about? A plan names an angle without seeing the thing, so an open door or a
+   *  wall can stand in front of the part it names. Rays run from the lens to points of the part, at the moment the
+   *  camera lands and later on; when most are stopped, the nearest angle that sees it is taken instead, and when
+   *  none does (the part is closed in), what stands in front of it turns to clear glass for this shot. */
+  function seeTarget(shot) {
+    const s = shot.s,
+      part = shot.frame?.byId?.[s.view?.target];
+    if (!part || !shot.rigged) return;
+    const own = new Set();
+    part.it.holder.traverse((o) => own.add(o));
+    const caster = new THREE.Raycaster(),
+      eyeY = REAL ? shot.place?.eyeY : null;
+    const solid = (o) => {
+      for (let x = o; x; x = x.parent) if (x !== shot.group && x !== shot.place?.group && !x.visible) return false;
+      return [].concat(o.material).some((m) => m && m.opacity > 0.5 && !m.isShaderMaterial);
+    };
+    const things = [];
+    shot.group.traverse((o) => {
+      if (o.isMesh && !o.isInstancedMesh && !own.has(o)) things.push(o);
+    });
+    const room = [];
+    shot.place?.group.traverse((o) => {
+      if (o.isMesh && o !== shot.place.floor && !o.userData.room) room.push(o);
+    });
+    const lands = shot.rigged.landAt,
+      times = [lands, lerp(lands, s.dur, 0.8)];
+    const score = (r) => {
+      let open = 0,
+        all = 0;
+      const stops = new Map();
+      for (const lt of times) {
+        shot.update(lt, s.at + lt, s.dur);
+        shot.group.scale.setScalar(1);
+        shot.group.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(part.it.holder),
+          c = box.getCenter(V()),
+          half = box.getSize(V()).multiplyScalar(0.4);
+        const cam = r.cam(lt);
+        let eye = V(...cam.pos);
+        if (eyeY != null) eye = toEye(eye, V(...cam.look), eyeY);
+        shot.place?.clear?.(eye, [V(...cam.look), shot.frame.centre]);
+        const seen = [...things, ...room].filter(solid);
+        for (const q of [
+          [0, 0, 0],
+          [1, 1, 1],
+          [-1, 1, 1],
+          [1, -1, 1],
+          [-1, -1, 1],
+          [1, 1, -1],
+          [-1, 1, -1],
+        ]) {
+          const p = c.clone().add(V(q[0] * half.x, q[1] * half.y, q[2] * half.z));
+          const way = p.clone().sub(eye),
+            len = way.length();
+          way.normalize();
+          caster.near = 0;
+          caster.far = Math.max(0.01, len - 0.02);
+          // both ways: from inside a wall, only the ray that comes back meets its outer face
+          caster.set(eye, way);
+          let hit = caster.intersectObjects(seen, false)[0];
+          if (!hit) {
+            caster.near = 0.02;
+            caster.far = len;
+            caster.set(p, way.negate());
+            hit = caster.intersectObjects(seen, false)[0];
+          }
+          all++;
+          if (hit) stops.set(hit.object, (stops.get(hit.object) || 0) + 1);
+          else open++;
+        }
+      }
+      return { open: open / all, stops };
+    };
+    const NEED = 0.8;
+    const asked = score(shot.rigged);
+    if (asked.open >= NEED) return;
+    let best = { r: shot.rigged, open: asked.open };
+    const angles = [];
+    for (let da = 0; da <= 180; da += 15)
+      for (const sg of da && da < 180 ? [1, -1] : [1])
+        for (const de of [0, -10, 12, 25]) angles.push([sg * da, de, da + Math.abs(de) * 1.5]);
+    angles.sort((a, b) => a[2] - b[2]);
+    for (const [da, de] of angles) {
+      const view = { ...s.view, az: shot.rigged.az + da, el: clamp(shot.rigged.el + de, 0, 60) };
+      const r = rig({ ...s, view }, shot.frame, 1, REAL && Boolean(shot.place));
+      const { open } = score(r);
+      if (open > best.open + 0.01) best = { r, open };
+      if (open >= NEED) break;
+    }
+    if (best.open >= NEED) {
+      shot.rigged = best.r;
+      return;
+    }
+    // closed in from every side: keep the angle that was asked for and look through what is in the way
+    for (let k = 0; k < 4; k++) {
+      const now = score(shot.rigged);
+      if (now.open >= NEED || !now.stops.size) break;
+      let any = false;
+      for (const it of shot.items || [])
+        if (it.p.id !== s.view.target && !it.clear && [...now.stops.keys()].some((o) => within(o, it.holder))) {
+          it.clear = true;
+          any = true;
+        }
+      if (!any) break;
+    }
+  }
+  const within = (o, root) => {
+    for (let x = o; x; x = x.parent) if (x === root) return true;
+    return false;
+  };
 
   // ---------- subjects ----------
   const BUILD = {
@@ -1675,6 +2006,8 @@ async function build() {
     return grp;
   }
 
+  const CLEAR = 0.14; // how much of a case is left when it is looked through
+
   // ---------- a real 3D model from the library (Studio-Core models.js): one piece of it, or all of it ----------
   function modelMesh(p) {
     const root = MODELS[p.model];
@@ -1793,6 +2126,13 @@ async function build() {
         ? Math.max((Math.hypot(size.x, size.z) * 0.46) / (tanH * boxW * 0.9), size.y / 2 / (tanV * boxH * 0.9)) +
           size.z / 2
         : 0;
+    // The case of a thing holds the rest of it. When it "hides" to show the inside it turns to clear glass and stays:
+    // taken away whole, its parts hung in the air and nobody could tell what they belonged to.
+    for (const it of items) {
+      const b = new THREE.Box3().setFromObject(it.holder).expandByScalar(0.02);
+      const held = items.filter((x) => x !== it && x.p.hide == null && !x.hung && b.containsPoint(byId[x.p.id].centre));
+      it.cover = it.p.hide != null && held.length >= 2;
+    }
     // Dots that run along what flows: a current, a wave bouncing between walls, heat leaving.
     const flows = (s.flows || []).map((f, k) => {
       const curve = new THREE.CatmullRomCurve3(
@@ -1842,8 +2182,35 @@ async function build() {
       return [c.x, b.max.y - (b.max.y - c.y) * 0.35, c.z + (b.max.z - c.z) * 0.6];
     };
     const labelled = items.filter((it) => it.p.label);
+    /** How much of a part is there, 0 to 1: its material thins, and a thin part throws no shadow. */
+    const thin = (it, q) => {
+      const p = it.p;
+      if (it.mats)
+        for (const m of it.mats) {
+          m.transparent = m.userData.solid < 1 || q < 0.98;
+          m.opacity = m.userData.solid * q;
+          m.depthWrite = m.userData.solid === 1 && q > 0.98;
+        }
+      else {
+        it.mat.transparent = true;
+        it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
+        it.mat.depthWrite = q > 0.98;
+      }
+      const ln = it.mesh.userData.liner;
+      if (ln) {
+        ln.transparent = true;
+        ln.opacity = q;
+        ln.depthWrite = q > 0.98;
+      }
+      it.holder.traverse((o) => {
+        if (!o.isMesh) return;
+        o.userData.casts ??= o.castShadow;
+        o.castShadow = o.userData.casts && q > 0.5;
+      });
+    };
     return {
       group: g,
+      items,
       aperture: 0.012,
       frame: { centre, radius, byId, fit: tall },
       update(lt, t) {
@@ -1876,39 +2243,28 @@ async function build() {
           if (p.spin) it.holder.rotation.y = p.rot[1] * DEG + p.spin * DEG * Math.max(0, t - s.at);
           // leave: the case comes off (a cutaway) and the inside shows
           if (p.hide != null) {
-            const q = 1 - ease((t - p.hide) / 0.5);
+            const q = lerp(1, it.cover ? CLEAR : 0, ease((t - p.hide) / 0.5));
             it.holder.visible = it.holder.visible && q > 0.01;
-            if (it.mats)
-              for (const m of it.mats) {
-                m.transparent = m.userData.solid < 1 || q < 0.98;
-                m.opacity = m.userData.solid * q;
-                m.depthWrite = m.userData.solid === 1 && q > 0.98;
-              }
-            else {
-              it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
-              it.mat.depthWrite = q > 0.98;
-            }
-            const ln = it.mesh.userData.liner;
-            if (ln) {
-              ln.transparent = true;
-              ln.opacity = q;
-              ln.depthWrite = q > 0.98;
-            }
-          }
+            thin(it, it.clear ? Math.min(q, CLEAR) : q);
+          } else if (it.clear) thin(it, CLEAR);
           // light up: the part that does the work glows from its cue and keeps breathing
           if (p.glow != null && it.mats) {
             const q = ease((t - p.glow) / 0.4);
             for (const m of it.mats) {
               if (!m.emissive) continue;
               m.emissive.copy(m.userData.rest).lerp(col(p.color || T.accent), q);
-              m.emissiveIntensity = lerp(m.userData.power, 0.35 * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5)), q);
+              m.emissiveIntensity = lerp(
+                m.userData.power,
+                (REAL ? 0.14 : 0.35) * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5)),
+                q
+              );
             }
           } else if (p.glow != null && it.mat.emissive) {
             const q = ease((t - p.glow) / 0.4);
             if (q > 0) {
               it.mat.emissive.copy(col(p.mat === 'glow' ? p.color || T.accent : T.accent));
               it.mat.emissiveIntensity =
-                q * (p.mat === 'glow' ? 1 : 0.55) * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5));
+                q * (p.mat === 'glow' ? 1 : REAL ? 0.16 : 0.55) * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5));
             } else it.mat.emissiveIntensity = p.mat === 'glow' ? 0.15 : p.mat === 'screen' ? 0.35 : 0;
           }
         }
@@ -2335,17 +2691,19 @@ async function build() {
       if (b.isEmpty()) continue;
       sh.box = b;
       sh.pads = contacts(sh.group);
-      if (sh.place?.kitchen) {
+      if (sh.place?.kitchen || sh.place?.bench) {
         if (!inKitchen.has(sh.place)) inKitchen.set(sh.place, []);
         inKitchen.get(sh.place).push(b);
       }
     }
     for (const p of Object.values(PLACES)) {
       if (p.kitchen) dressKitchen(p, inKitchen.get(p) || []);
+      if (p.bench) dressBench(p, inKitchen.get(p) || []);
       roomClear(p);
     }
     air.apply(scene);
   }
+  for (const sh of shots) seeTarget(sh);
   const at = (t) => shots.find((x) => t >= x.s.at && t < x.s.at + x.s.dur) || shots.at(-1);
   const up = new THREE.Vector3(),
     right = new THREE.Vector3(),
@@ -2356,7 +2714,12 @@ async function build() {
     shutter = D.shutter ?? 0.5;
   const GOLD = 2.399963;
   const KEY_DIR = V(-4, 7, 5).normalize(),
-    KEY_FRONT = KEY_DIR.clone();
+    KEY_FRONT = KEY_DIR.clone(),
+    KEY_STUDIO = KEY_DIR.clone(),
+    KEY_CARD = V(-4.2, 5.2, 3.2).normalize();
+  const HEMI = hemi.color.clone(),
+    NIGHT = col('#b9cbe6');
+  const ENV = { tex: scene.environment, power: scene.environmentIntensity, turn: scene.environmentRotation.y };
 
   function pose(shot, t, k) {
     const lt = t - shot.s.at;
@@ -2365,7 +2728,8 @@ async function build() {
     const inPlace = Boolean(shot.place);
     floor.position.y = inPlace ? -3.4 : 0;
     if (REAL) {
-      floor.visible = !shot.place?.kitchen; // the kitchen has its own floor, at its real depth below the worktop
+      // the kitchen has its own floor, at its real depth below the worktop; behind a table is a photograph of its room
+      floor.visible = !shot.place?.kitchen && !shot.place?.bench;
       for (const x of shots) if (x.pads) for (const c of x.pads) c.pad.visible = false;
     }
     // The realistic look has no glow cards, coloured bars or dust: real light only (Studio-Core REALISM.md).
@@ -2374,6 +2738,23 @@ async function build() {
     bars.visible = !REAL && !inPlace && (!shot.subject || shot.s.type === 'particles');
     dust.visible = !REAL;
     hemi.intensity = REAL ? (inPlace ? 0.5 : 0.35) : inPlace ? 0.55 : 0.32;
+    if (REAL) {
+      // on a table: the cards light the thing and nearly nothing else does; in any other place, the studio's light
+      const bench = shot.place?.bench;
+      scene.environment = bench ? shot.place.env : ENV.tex;
+      scene.environmentIntensity = bench ? 0.62 : ENV.power;
+      sky.visible = !shot.place?.far; // the room's own photograph is what is behind a table
+      scene.environmentRotation.y = bench ? 0 : ENV.turn;
+      const kitchen = shot.place?.kitchen;
+      renderer.toneMapping = bench || kitchen ? THREE.CustomToneMapping : THREE.NeutralToneMapping;
+      // a dark room is dark by its light, never black: the cool of the night fills it, the lamps in it are warm
+      hemi.intensity = bench ? 0.06 : kitchen ? 1.15 : hemi.intensity;
+      hemi.color.copy(kitchen ? NIGHT : HEMI);
+      key.intensity = bench ? 2.1 : 2.4;
+      rim.intensity = bench ? 1.3 : kitchen ? 0.9 : 1.7;
+      dome.intensity = bench ? 0.35 : 1.5;
+      KEY_FRONT.copy(bench ? KEY_CARD : KEY_STUDIO);
+    }
     shot.update(lt, t, shot.s.dur);
     if (REAL && shot.pads) for (const c of shot.pads) c.pad.visible = shownIn(c.src, shot.group);
     moveDust(t);
@@ -2384,6 +2765,7 @@ async function build() {
     if (REAL && shot.place?.eyeY != null) base.copy(toEye(base, look, shot.place.eyeY));
     camera.position.copy(base);
     camera.lookAt(look);
+    if (shot.place?.far) shot.place.far.position.copy(base);
     if (REAL && shot.place?.clear) shot.place.clear(base, shot.frame ? [look, shot.frame.centre] : [look]);
     if (REAL) {
       // the lamps stand with the camera: a thing seen from behind is lit from behind too, for the whole shot
@@ -2417,6 +2799,10 @@ async function build() {
         sc = key.shadow.camera;
       key.target.position.copy(c0);
       key.position.copy(c0).addScaledVector(KEY_DIR, r * 6);
+      // the shadow's offsets fit the thing: at a watch's size the usual ones are half the watch
+      const fine = Math.min(1, r / 2);
+      key.shadow.normalBias = 0.02 * fine;
+      dome.shadow.normalBias = 0.025 * fine;
       sc.left = -r;
       sc.right = r;
       sc.top = r;
@@ -2576,7 +2962,7 @@ async function build() {
       if (REAL) {
         realFrame(shot, t);
         g.drawImage(canvas, 0, 0);
-        finish(g, t, 0.25, 0.03);
+        finish(g, t, shot.place?.bench || shot.place?.kitchen ? 0.4 : 0.25, 0.03);
         g.restore();
         pose(shot, t, null);
         return shot;

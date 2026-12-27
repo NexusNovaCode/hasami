@@ -342,7 +342,9 @@ export async function finish(projectDir, input, ctx, meta, emit, opts) {
     { style: ctx.style.values, transcripts: ctx.transcripts, sources: ctx.media },
     v.dir
   );
-  addToCheck(v.dir, result, layers.findings);
+  // what was left out while the scenes were made belongs in the report the person reads, not only in the version's file
+  const leftOut = (meta?.scene_findings || []).filter((f) => f.code === 'sound_left_out');
+  addToCheck(v.dir, result, [...layers.findings, ...leftOut]);
   const errs = result.findings.filter((f) => f.level === 'error').length;
   const warns = result.findings.filter((f) => f.level === 'warn').length;
   emit({
