@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-27)
 
 - A cold read for videos made from words: before the voice is recorded, a fresh AI that knows nothing about the subject hears the script once and says where it was lost or bored; those lines are rewritten once. It adds up to two short AI calls to a first version. Turn it off in a style with `"cold_read": false`.
 - A free, more lively voice for people with an NVIDIA graphics card: describe the narrator in words and Qwen3-TTS makes it, on your computer (`hasami voice use qwen`).
@@ -10,7 +10,7 @@
 - Your own 3D models in scenes: `hasami models add <file.glb>`.
 - Real sounds of what is on screen (a motor, a switch), made from words by a sound maker you install: docs/SOUNDS.md. Off until you set one up.
 - One heavy job at a time: drawing scenes and making sounds wait for each other, also between two Hasami windows. Two at once could fill the graphics card and freeze the computer.
-- A close-up always shows what it is about. When a door or a wall stands in the way, the camera moves to an angle that sees it, or the wall turns to clear glass. A case that comes off to show the inside stays as clear glass, so its parts no longer hang in the air.
+- A close-up shows what it is about. When a door or a wall stands in the way, the camera moves to an angle that sees it, or the wall turns to clear glass. A case that comes off to show the inside stays as clear glass, so its parts no longer hang in the air.
 - When a real sound could not be made, the report says so.
 - Fewer deep hits: a slow voice that rests after every sentence no longer gets a thud at each rest, only at its longest pauses.
 - `hasami frames --cuts` shows the frames around every cut, so a flash or a jump is easy to see.
