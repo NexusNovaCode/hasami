@@ -17,7 +17,7 @@ Times are seconds. `in` and `out` are times in a source file. `at` and `dur` are
   ],
   "titles": [{ "text": "Five words or fewer", "at": 0.2, "dur": 2.0, "pos": "top" }],
   "captions": { "enabled": true, "emphasis": ["notes", "hours"], "replace": { "clawed": "Claude" } },
-  "music": { "src": "music.mp3", "gain_db": -20, "duck": true, "in": 0 },
+  "music": { "src": "music.mp3", "under": 10, "duck": true, "in": 0 },
   "sfx": [{ "src": "whoosh.wav", "at": 4.2, "gain_db": -10 }]
 }
 ```

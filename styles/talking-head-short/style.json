@@ -35,7 +35,6 @@
     "pop": true
   },
   "music": {
-    "gain_db": -16,
     "duck": true,
     "bed": {
       "moods": [

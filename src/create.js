@@ -2,10 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { notesBlock } from './agent.js';
-import { coldRead, planScenes, planScript } from './agent-create.js';
+import { chooseMusic, coldRead, planScenes, planScript } from './agent-create.js';
 import { probe } from './ffmpeg.js';
 import { placeSounds } from './foley.js';
-import { addBed } from './music.js';
+import { musicFor } from './music.js';
 import { appendChat, context, deepMerge, eyes, finish, learnTiming } from './pipeline.js';
 import {
   addLesson,
@@ -161,14 +161,26 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   // No music of the person's own: a score made here, to the narration's length and pauses (a style asks for it with
   // "music": { "score": true }; a file named music.* always wins).
   let scored = null;
-  // A bed from the music that ships with Hasami, when the style asks for one (it wins over the made score).
-  if (!music) {
-    const bed = addBed(projectDir, ctx.style.values, ctx.recent);
-    if (bed) {
-      music = bed;
-      fresh = { ...ctx, media: await loadMedia(projectDir) };
-    }
+  // Music for this story: found, made, or shipped, starting where a strong beat lands on the moment that matters most.
+  emit({ step: 'music', state: 'working', text: 'Choosing the music' });
+  const provider = await activeProvider();
+  const bed = await musicFor(projectDir, {
+    style: ctx.style.values,
+    asked: spine?.music,
+    duration,
+    moment: reveals.length ? reveals.reduce((a, b) => (b.end - b.start > a.end - a.start ? b : a)).end : null,
+    recent: ctx.recent,
+    choose:
+      provider && script ? (list) => chooseMusic(script, spine?.music, list, { provider, signal: opts.signal }) : null,
+    signal: opts.signal,
+    onWait: () => emit({ step: 'music', state: 'working', text: 'Waiting for another video to finish first' }),
+    say: (text) => emit({ step: 'music', state: 'working', text }),
+  });
+  if (bed) {
+    music = bed.src;
+    fresh = { ...ctx, media: await loadMedia(projectDir) };
   }
+  emit({ step: 'music', state: 'done', text: bed?.title ? `Music: ${bed.title}` : music ? 'Music added' : 'No music' });
   if (!music && musicStyle.score) {
     const o = typeof musicStyle.score === 'object' ? musicStyle.score : {};
     const made = makeScore({
@@ -186,14 +198,12 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
     fresh = { ...ctx, media: await loadMedia(projectDir) };
   }
   fresh.transcripts = loadTranscripts(projectDir, fresh.media);
-  const musicGain =
-    scored && Number.isFinite(Number(musicStyle.score?.gain_db)) ? { gain_db: Number(musicStyle.score.gain_db) } : {};
   const input = {
     title,
     clips: [{ id: 'scenes', src: file, in: 0, out: duration }],
     voice: { src: narration.name },
     captions: { emphasis: emphasis || [] },
-    ...(music ? { music: { src: music, ...musicGain } } : {}),
+    ...(music ? { music: { src: music, in: bed?.in || 0 } } : {}),
     sfx: cues.map(({ src, at, gain_db }) => ({ src, at, gain_db })),
   };
   return finish(
@@ -210,6 +220,7 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
       spine: spine || null,
       scene_findings: clean.findings,
       score: scored,
+      music: bed || null,
     },
     emit,
     opts
