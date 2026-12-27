@@ -58,6 +58,7 @@ Write eight, then choose. The titles that did best were short (three to ten word
 ## Each line is a picture
 
 While writing, see the shot: who is where, what do they do, on which word. A line nobody could film ("tensions were rising") becomes one they could ("the second guard puts down his coffee"). Eight to fifteen shots in forty-five seconds, in as few places as the story truly has.
+- Name clothes and things in general words (work clothes, a uniform, a small painting) unless the story turns on the detail. The picture is made from what there is, and a viewer who hears "white" and sees blue stops believing the rest.
 
 ## The sound of it
 

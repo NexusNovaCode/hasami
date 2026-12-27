@@ -62,13 +62,14 @@ A window or door in a wall needs both: the hole in `room` and `window(...)` or `
 
 **Shapes**, for what nothing else gives: box(size, at, m, turn, bevel) · rod(a, b, r, m) · ball(at, r, m) · lathe([[radius, height], ...], at, m) · pipe(points, r, m) · sheet(w, h, at, m, turn, flat) · slab(outline, thick, at, m) · words(text, at, size, m, turn) · clone(thing, at, turn) · scatter([things], n, [x0, y0, x1, y1]) · attach(child, parent) · drape(w, d, at, m, over=[things])
 
-**Materials.** M(kind, color): plaster, paint, wood, planks, parquet, carpet, cloth, leather, paper, porcelain, plastic, chrome, iron, brass, concrete, brick, tiles, glass, rock, corrugated · mat(name, kind, color, wear, dirt, rough) · glow(name, color, power)
+**Materials.** M(kind, color): plaster, paint, wood, planks, parquet, carpet, cloth, leather, paper, porcelain, plastic, chrome, iron, brass, concrete, brick, tile, glass, rock, corrugated · mat(name, kind, color, wear, dirt, rough) · glow(name, color, power)
 
 **Light and air.** sun(turn, height, color, power=3, soft) comes from that compass direction · soft(at, look, size, color, power) 20 to 160 indoors · spot(at, look, angle, color, power) · bulb(at, color, power) · lamp(kind=pendant|desk|floor|bulb|tube|wall|street|lantern|candle, at, turn) · sky(kind=black|night|dusk|dawn|day|overcast|storm, power) · haze(density) (slow: only where a beam matters) · far(color, start, depth) · rain(area) · snow(area) · dust(area) · smoke(at, height). `mood`: night, dark, dim, mid, bright. `grade`: muted, warm, cold or none, with an amount.
 
 **Things that happen.** move(thing, keys of places, ease=smooth|line|fall|stop) · spin(thing, keys of degrees, axis) · grow(thing, keys) · drop(thing, frame, to) · fade(light, keys) · flash(glow material, keys) · appear(thing or [things], frame, gone frame) · roll(car, keys of places). `move`, `spin` and `appear` on a dict of parts take `.all`: `{"ref": "van.all"}`.
 
 **People.** actor(name, height, [x, y], face). Then, on their name:
+- What a person wears is fixed: read their description and pick the one nearest to what the narrator says.
 - `play(movement, start, at, face, skip, speed)` a movement from a frame; it goes on until the next. Walks cover their own ground: about 1.2 m a second, straight ahead. `at` and `face` put them somewhere at that frame.
 - `look(point or {"ref": "other", "part": "eyes"}, start, stop)` the head turns there
 - `touch("R", point, start, stop)` a palm on a spot within reach (0.6 m of the shoulder)
