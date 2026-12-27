@@ -1015,6 +1015,14 @@ async function build() {
     place.floor = fl;
   }
 
+  /** Solid or see-through is built into a material's program when it is first drawn: without a rebuild, a piece that
+   *  an earlier scene drew solid stays solid whatever its opacity. */
+  function seeThrough(m, on) {
+    if (m.transparent === on) return;
+    m.transparent = on;
+    m.needsUpdate = true;
+  }
+
   /** The room never stands between the lens and the thing (sets.js room.clear): each piece but the floor fades as the
    *  line from the lens to what it looks at comes near it, and is back whole once the line has passed. A pure
    *  function of the camera, so every frame is deterministic. */
@@ -1055,7 +1063,7 @@ async function build() {
         }
         const a = d >= margin ? 1 : d <= 0 ? 0 : d / margin;
         const m = pc.o.material;
-        m.transparent = pc.tr || a < 1;
+        seeThrough(m, pc.tr || a < 1);
         m.opacity = pc.base * a;
         m.depthWrite = a >= 1;
         pc.o.visible = a > 0.01;
@@ -1330,7 +1338,7 @@ async function build() {
       }
       return { open: open / all, stops };
     };
-    const NEED = 0.8;
+    const NEED = 0.6;
     const asked = score(shot.rigged);
     if (asked.open >= NEED) return;
     let best = { r: shot.rigged, open: asked.open };
@@ -2187,18 +2195,18 @@ async function build() {
       const p = it.p;
       if (it.mats)
         for (const m of it.mats) {
-          m.transparent = m.userData.solid < 1 || q < 0.98;
+          seeThrough(m, m.userData.solid < 1 || q < 0.98);
           m.opacity = m.userData.solid * q;
           m.depthWrite = m.userData.solid === 1 && q > 0.98;
         }
       else {
-        it.mat.transparent = true;
+        seeThrough(it.mat, true);
         it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
         it.mat.depthWrite = q > 0.98;
       }
       const ln = it.mesh.userData.liner;
       if (ln) {
-        ln.transparent = true;
+        seeThrough(ln, true);
         ln.opacity = q;
         ln.depthWrite = q > 0.98;
       }

@@ -133,6 +133,19 @@ test('the cleanest take is kept, a silent one never, and it starts where its sou
   assert.ok(Math.max(...done.left.slice(0, 4800)) > 0.05);
 });
 
+test('a piece that fades is rebuilt as see-through, not only given an opacity', () => {
+  const src = fs.readFileSync(new URL('../scenes/stage3d.js', import.meta.url), 'utf8');
+  const helper = src.match(/function seeThrough\(m, on\) \{[^}]*\}/)?.[0];
+  assert.match(helper || '', /needsUpdate = true/);
+  // set while drawing: only through the helper (the others are set once, when a material is made)
+  const thin = src.slice(src.indexOf('const thin = '), src.indexOf('o.userData.casts ??='));
+  const clear = src.slice(src.indexOf('place.clear = '), src.indexOf('pc.o.visible = a > 0.01'));
+  for (const part of [thin, clear]) {
+    assert.match(part, /seeThrough\(/);
+    assert.doesNotMatch(part, /\.transparent = /);
+  }
+});
+
 test('a sound is asked for at full strength, and its words stay a sentence', () => {
   assert.equal(aloud('a fridge motor starting with a soft thunk'), 'a fridge motor starting with a thunk');
   assert.equal(aloud('a quiet engine idling, low and steady'), 'an engine idling, low and steady');
