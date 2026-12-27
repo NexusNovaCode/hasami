@@ -7,7 +7,9 @@ import { check, newestRender } from './check.js';
 import { getConfig, maskSecret, setConfig, setSecret } from './config.js';
 import { exportEdl } from './edl.js';
 import { ffmpeg, ffmpegPath, ffmpegVersion } from './ffmpeg.js';
+import { filmStatus } from './film.js';
 import { addModel, listModels } from './models.js';
+import { findMusic } from './music.js';
 import { context, finish, firstCut, hear, learnStyle, rerender, revise } from './pipeline.js';
 import { phrases } from './plan.js';
 import {
@@ -427,7 +429,9 @@ Make a video
   hasami revise ["message"]   act on the open notes, make the next version
   hasami render [--final] [--version v002]
   hasami export [--out file.mp4]   (--edl hands the cut to Resolve or Premiere)
-  hasami new <name> --style explainer --brief "explain how X works"   then cut: a video from words alone
+  hasami new <name> --brief "the story, or just a subject"   then cut: a video from words alone (--style explainer explains how something works)
+  hasami music find "<mood>"   find a free, public domain track and listen to its beat
+  hasami film [setup|off]     film stories with real people and places, in Blender
   hasami voice                the voice for videos made from words; "hasami voice setup" installs a free natural one
   hasami models               your 3D models a scene can show; add <file.glb> to add one
   hasami tools                what the engine uses, and what you can add (voices, 3D, generators)
@@ -500,7 +504,7 @@ export async function main(argv) {
       if (flags.format && !SHAPES[flags.format]) throw new Error('--format is vertical, wide or square.');
       const dir = createProject({
         name,
-        style: flags.style || 'talking-head-short',
+        style: flags.style || (flags.brief && !rest.length ? 'story' : 'talking-head-short'),
         brief: flags.brief || '',
         dir: flags.dir,
       });
@@ -623,6 +627,43 @@ export async function main(argv) {
       return cmdApply(rest, flags);
     case 'frames':
       return cmdFrames(flags);
+    case 'music': {
+      if (rest[0] !== 'find' || !rest[1])
+        throw new Error('Usage: hasami music find "tense heist" [--seconds 45]   finds a free, public domain track');
+      const t = await findMusic({ search: rest.slice(1), duration: Number(flags.seconds) || 40 });
+      if (!t)
+        return console.log(
+          'Nothing fitting was found. Is there a connection? Or try other words: a mood, a kind of scene.'
+        );
+      const file = path.join(home(), 'music', t.file);
+      if (flags.json) return console.log(JSON.stringify({ ...t, file }, null, 2));
+      return console.log(
+        `${c.green('✓')} ${t.title}, by ${t.creator} (${t.licence})\n${file}\n${c.dim(`${t.seconds} s${t.bpm ? `, about ${t.bpm} beats a minute` : ''}. Source: ${t.page}`)}\nUse it: hasami add "${file}"`
+      );
+    }
+    case 'film': {
+      const st = filmStatus();
+      if (rest[0] === 'setup') {
+        if (!st.blender)
+          throw new Error(
+            'Blender is not on this computer. It is free: https://www.blender.org/download/ (5.0 or newer). Install it, then run "hasami film setup" again.'
+          );
+        setConfig({ film: { ...(getConfig().film || {}), on: true } });
+        return console.log(
+          `${c.green('✓')} Stories are now filmed, with ${st.blender}\nWhat a story needs is downloaded the first time it is used, into ${st.library}: people and movements from Microsoft Rocketbox (MIT), models and surfaces from Poly Haven (CC0). Expect a few hundred MB over time.\nFilming takes about 1 second a picture on a good graphics card: 15 to 30 minutes for a short. Turn it off with "hasami film off".`
+        );
+      }
+      if (rest[0] === 'off') {
+        setConfig({ film: { ...(getConfig().film || {}), on: false } });
+        return console.log('Stories are drawn in the built-in 3D room.');
+      }
+      if (flags.json) return console.log(JSON.stringify(st, null, 2));
+      return console.log(
+        st.ready
+          ? `Stories are filmed, with ${st.blender}\nLibrary: ${st.library}`
+          : `Stories are drawn in the built-in 3D room. ${st.blender ? 'Blender is here: "hasami film setup" films them with real people and places.' : 'With Blender (free) installed, "hasami film setup" films them with real people and places.'}`
+      );
+    }
     case 'voice': {
       const sub = rest[0];
       if (sub === 'setup' || sub === 'install') {

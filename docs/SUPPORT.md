@@ -36,6 +36,10 @@ Hasami is early (0.1). This page says, for each platform and tool, how sure we a
 | faster-whisper (local transcription) | Used |
 | openai-whisper, Groq, OpenAI transcription | Wired |
 | Kokoro (local natural voice) | Used |
+| Blender (filmed stories) | Used on Windows with an NVIDIA card and models already downloaded; fetching new people and models, and other systems, are wired |
+| FreePD catalogue (free music) | Used |
+| Openverse (free sounds, ten searches a day) | Wired |
+| A music maker of your own (ACE-Step 1.5) | Wired |
 | The computer's own voice | Used on Windows; wired on macOS and Linux |
 | ElevenLabs, Fish Audio, Google Cloud, OpenAI voices | Wired |
 | Cutting out the speaker (your own matte tool, [MATTING.md](MATTING.md)) | Used on Windows with MediaPipe; other tools wired through `matte.command` |

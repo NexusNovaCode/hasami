@@ -10,7 +10,7 @@ import { oneAtATime } from './busy.js';
 import { getConfig } from './config.js';
 import { requireFfmpeg } from './ffmpeg.js';
 import { writeStereoWav } from './score.js';
-import { clamp, ensureDir, exists, home, ROOT, round, run } from './util.js';
+import { clamp, deadline, ensureDir, exists, home, ROOT, readJson, round, run, writeJson } from './util.js';
 
 const RATE = 48000;
 const TAKES = 2;
@@ -28,15 +28,16 @@ export function soundMaker() {
 }
 
 /** The sounds scenes ask for, checked. `at` is a second of the video; a sound may not outlast it. */
-export function cleanSounds(sounds, duration) {
+export function cleanSounds(sounds, duration, most = 3) {
   return (Array.isArray(sounds) ? sounds : [])
     .filter((x) => x && typeof x.say === 'string' && x.say.trim() && Number.isFinite(Number(x.at)))
-    .slice(0, 3)
+    .slice(0, most)
     .map((x) => {
       const at = round(clamp(Number(x.at), 0, Math.max(0, duration - 0.3)));
       return {
         at,
         say: x.say.trim().replace(/\s+/g, ' ').slice(0, 160),
+        ...(typeof x.find === 'string' && x.find.trim() ? { find: x.find.trim().slice(0, 40) } : {}),
         seconds: round(clamp(Number(x.seconds) || 2, 0.5, Math.min(10, Math.max(0.5, duration - at)))),
         level: clamp(Number.isFinite(Number(x.level)) ? Number(x.level) : -16, -36, -6),
       };
@@ -131,6 +132,211 @@ async function decode(file) {
   return { left, right };
 }
 
+const NOT_A_SOUND = /\b(music|song|melody|loop|beat|voice|speech|vocal|talking|cartoon|8.?bit|game|synth|remix)\b/i;
+
+/** Public domain recordings for a few plain words, the likeliest first. Only those words leave the computer. */
+async function recordings(words, { min, max, signal }) {
+  const q = words
+    .toLowerCase()
+    .replace(/[^a-z ]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 4)
+    .join(' ');
+  if (!q) return [];
+  // the library allows ten searches a day without an account: answers are kept, and a "no" is believed until tomorrow
+  const file = path.join(home(), 'sounds', 'searches.json');
+  const kept = readJson(file, {});
+  if (kept[q]) return pickRecordings(kept[q], q, min, max);
+  if (kept.closed_until > Date.now()) return [];
+  const res = await fetch(
+    `https://api.openverse.org/v1/audio/?${new URLSearchParams({ q, license: 'cc0,pdm', page_size: '20' })}`,
+    { signal: deadline(signal, 12000), headers: { 'User-Agent': 'hasami' } }
+  );
+  if (res.status === 429)
+    writeJson(file, {
+      ...readJson(file, {}),
+      closed_until: Date.now() + 1000 * (Number(res.headers.get('retry-after')) || 3600),
+    });
+  if (!res.ok) return [];
+  const found = ((await res.json()).results || []).map((r) => ({
+    title: r.title,
+    creator: r.creator,
+    license: r.license,
+    url: r.url,
+    duration: r.duration,
+    foreign_landing_url: r.foreign_landing_url,
+    tags: (r.tags || []).slice(0, 15).map((t) => ({ name: t.name })),
+  }));
+  writeJson(file, { ...readJson(file, {}), [q]: found });
+  return pickRecordings(found, q, min, max);
+}
+
+/** The usable ones, best first: public domain, the right length, called what was asked, and not music or a voice. */
+export function pickRecordings(found, q, min, max) {
+  const want = q.split(' ');
+  return found
+    .filter((r) => {
+      const s = Number(r.duration) / 1000;
+      return ['cc0', 'pdm'].includes(r.license) && /^https:/.test(r.url || '') && s >= min && s <= max;
+    })
+    .map((r, i) => {
+      const title = String(r.title || '').toLowerCase();
+      const tags = (r.tags || []).map((t) => String(t.name).toLowerCase()).join(' ');
+      const hit = want.reduce((n, w) => n + (title.includes(w) ? 2 : tags.includes(w) ? 1 : 0), 0);
+      return { r, score: hit - i * 0.1 - (NOT_A_SOUND.test(`${title} ${tags}`) ? 4 : 0) };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.r);
+}
+
+async function download(r, to, signal) {
+  const res = await fetch(r.url, { signal: deadline(signal, 20000), headers: { 'User-Agent': 'hasami' } });
+  if (!res.ok || Number(res.headers.get('content-length')) > 30e6) throw new Error('no file');
+  const data = Buffer.from(await res.arrayBuffer());
+  if (data.length > 30e6) throw new Error('too large');
+  fs.writeFileSync(to, data);
+}
+
+function remember(r, file) {
+  const book = path.join(home(), 'sounds', 'found.json');
+  const all = readJson(book, {});
+  all[path.basename(file)] = {
+    title: String(r.title || '').slice(0, 120),
+    creator: String(r.creator || 'unknown').slice(0, 80),
+    licence: r.license === 'cc0' ? 'CC0 1.0' : 'Public Domain Mark',
+    page: r.foreign_landing_url || r.url,
+  };
+  writeJson(book, all);
+}
+
+/** Find a free recording of a sound, cut it to its moment and keep it. True when there is one. */
+async function findSound(a, out, { signal }) {
+  const words =
+    a.find ||
+    aloud(a.say)
+      .split(/\s+/)
+      .filter((w) => !/^(an?|the|of|on|off|in|to|and|then|with|its)$/i.test(w))
+      .slice(0, 3)
+      .join(' ');
+  for (const r of (await recordings(words, { min: 0.3, max: 25, signal })).slice(0, 3)) {
+    const tmp = path.join(os.tmpdir(), `hasami-found-${process.pid}-${crypto.randomUUID()}`);
+    try {
+      await download(r, tmp, signal);
+      const take = cleanest([await decode(tmp)]);
+      if (!take) continue;
+      const done = finishTake(take, a.seconds);
+      writeStereoWav(out, done.left, done.right, { level: false });
+      remember(r, out);
+      return true;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    } finally {
+      fs.rmSync(tmp, { force: true });
+      fs.rmSync(`${tmp}.f32`, { force: true });
+    }
+  }
+  return false;
+}
+
+const airFile = (shelf, find) =>
+  path.join(shelf, `air-${crypto.createHash('sha1').update(find.toLowerCase()).digest('hex').slice(0, 8)}.wav`);
+const EVEN = 'highpass=f=60,loudnorm=I=-22:TP=-4:LRA=7'; // every air is kept at one loudness
+
+/** With a sound maker, the air of each place is made, once. */
+async function makeAir(shelf, airs, { signal, onWait }) {
+  const maker = soundMaker();
+  const want = [...new Set(airs.map((a) => a.find))].filter((f) => !exists(airFile(shelf, f)));
+  if (!maker || !want.length) return;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-air-'));
+  try {
+    const list = path.join(tmp, 'list.json');
+    const jobs = want.map((f, i) => ({
+      out: path.join(tmp, `${i}.wav`),
+      prompt: `${f}, steady background ambience, realistic field recording, no music, no voice close by`,
+      seconds: 10,
+      seed: 11,
+    }));
+    fs.writeFileSync(list, JSON.stringify(jobs));
+    const fill = { list, hasami: ROOT };
+    const [cmd, ...args] = split(maker.command).map((p) => p.replace(/\{(list|hasami)\}/g, (_, k) => fill[k]));
+    await oneAtATime(() => run(cmd, args, { signal, timeout: LIMIT_MIN * 60 * 1000 }), { signal, onWait });
+    if (signal?.aborted) throw new Error('Stopped.');
+    const { ffmpeg } = requireFfmpeg();
+    for (const [i, f] of want.entries())
+      if (exists(jobs[i].out))
+        await run(
+          ffmpeg,
+          ['-v', 'error', '-y', '-i', jobs[i].out, '-af', EVEN, '-ac', '2', '-ar', String(RATE), airFile(shelf, f)],
+          { signal }
+        );
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * The air of each place (a hall, a street, wind), found free and looped for as long as the story stays there.
+ * `airs` is [{ at, seconds, find }]. Returns plan entries. A place without one is simply quieter.
+ */
+export async function placeAir(projectDir, airs, { level = -13, signal, onWait } = {}) {
+  const shelf = ensureDir(path.join(home(), 'sounds'));
+  await makeAir(shelf, airs, { signal, onWait });
+  const cues = await Promise.all(
+    airs.slice(0, 8).map(async (a) => {
+      const key = crypto.createHash('sha1').update(a.find.toLowerCase()).digest('hex').slice(0, 8);
+      const kept = airFile(shelf, a.find);
+      if (!exists(kept) && !soundMaker()) {
+        for (const r of (await recordings(a.find, { min: 12, max: 900, signal }).catch(() => [])).slice(0, 2)) {
+          const tmp = path.join(os.tmpdir(), `hasami-air-${process.pid}-${crypto.randomUUID()}`);
+          try {
+            await download(r, tmp, signal);
+            const { ffmpeg } = requireFfmpeg();
+            const res = await run(
+              ffmpeg,
+              ['-v', 'error', '-y', '-i', tmp, '-t', '40', '-af', EVEN, '-ac', '2', '-ar', String(RATE), kept],
+              { signal }
+            );
+            if (res.code !== 0) throw new Error('unreadable');
+            remember(r, kept);
+            break;
+          } catch (err) {
+            fs.rmSync(kept, { force: true });
+            if (signal?.aborted) throw err;
+          } finally {
+            fs.rmSync(tmp, { force: true });
+          }
+        }
+      }
+      if (!exists(kept)) return null;
+      const src = `air-${key}-${Math.round(a.at * 100)}.wav`;
+      const { ffmpeg } = requireFfmpeg();
+      const out = Math.min(0.5, a.seconds / 3);
+      const res = await run(
+        ffmpeg,
+        [
+          '-v',
+          'error',
+          '-y',
+          '-stream_loop',
+          '-1',
+          '-i',
+          kept,
+          '-t',
+          String(a.seconds),
+          '-af',
+          `afade=t=in:d=0.25,afade=t=out:st=${(a.seconds - out).toFixed(2)}:d=${out}`,
+          path.join(projectDir, 'media', src),
+        ],
+        { signal }
+      );
+      return res.code === 0 ? { src, at: a.at, gain_db: level, kind: 'air', say: a.find } : null;
+    })
+  );
+  return cues.filter(Boolean);
+}
+
 /** The last thing a program said that is not a progress bar. */
 const lastLine = (text) =>
   (text || '')
@@ -147,18 +353,23 @@ const split = (line) => (line.match(/"[^"]*"|\S+/g) || []).map((p) => p.replace(
  * entries, and in plain words what was left out.
  */
 export async function placeSounds(projectDir, scenes, duration, { signal, onWait } = {}) {
-  const asked = scenes.flatMap((s) => cleanSounds(s.sounds, duration)).slice(0, MAX_PER_VIDEO);
+  const asked = scenes.flatMap((s) => cleanSounds(s.sounds, duration, 8)).slice(0, MAX_PER_VIDEO);
   const notes = [];
   if (!asked.length) return { cues: [], notes };
   const shelf = ensureDir(path.join(home(), 'sounds'));
   const want = new Map(asked.map((a) => [soundName(a), a]));
   const missing = [...want].filter(([n]) => !exists(path.join(shelf, n)));
   const maker = soundMaker();
-  if (missing.length && !maker)
-    notes.push(
-      `${missing.length} sound${missing.length > 1 ? 's' : ''} left out: no sound maker is set up (docs/SOUNDS.md).`
+  if (missing.length && !maker) {
+    // nobody to make them: look for a public domain recording of each
+    const got = await Promise.all(
+      missing.map(([n, a]) => findSound(a, path.join(shelf, n), { signal }).catch(() => null))
     );
-  else if (missing.length) {
+    if (signal?.aborted) throw new Error('Stopped.');
+    missing.forEach(([, a], i) => {
+      if (!got[i]) notes.push(`"${a.say}" left out: no free recording of it was found and no sound maker is set up.`);
+    });
+  } else if (missing.length) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-sound-'));
     try {
       const jobs = missing.flatMap(([n, a], i) =>

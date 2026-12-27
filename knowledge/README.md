@@ -22,6 +22,8 @@ If a method here fights what you want, say so in a note: the editor follows you 
 | [RETENTION.md](RETENTION.md) | Hooks, open loops, pacing new information, payoffs, endings | writing a script, planning a cut |
 | [SCRIPTING.md](SCRIPTING.md) | Writing a script in steps, line rules, a critique prompt | a video from words |
 | [VOICE.md](VOICE.md) | Writing for the ear and delivering it: pace, pauses, stress, voice choice | a video from words, a voice-over |
+| [STORY.md](STORY.md) | Finding a true story, titling it, telling it | any narrated story, the default for a video from words |
+| [film.md](film.md) | Filming a story in Blender | stories, when `hasami film setup` was run |
 | [SOUND.md](SOUND.md) | Sound effects, music, ambience, loudness | any video with sound design or music |
 | [MOTION.md](MOTION.md) | Camera moves, shot sizes, animation, light and look for designed scenes | designed scenes, 3D, motion graphics |
 | [CAPTIONS.md](CAPTIONS.md) | Grouping, timing, emphasis and placement of captions | every video with captions |

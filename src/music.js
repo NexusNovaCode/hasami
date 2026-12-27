@@ -62,14 +62,39 @@ export function addBed(projectDir, styleValues, recent = []) {
 }
 
 // ---------- found for this story ----------
-const SEARCH = 'https://api.openverse.org/v1/audio/';
 const KEEP = 60; // tracks kept on this computer
-const WRONG =
-  /\b(vocals?|voices?|speech|spoken|singing|sing|lyrics|rap|podcast|interview|sfx|sound.?effects?|field.?recording|jingle|ringtone|notification|cow|dogs?|birds?|crowd|metronome|test|glitch\w*|cursed|8.?bit|chip.?tune|hall|cathedral)\b/i;
-const MUSICAL =
-  /\b(music|soundtrack|cinematic|score|scoring|piano|guitar|strings?|orchestra\w*|synth\w*|background|bgm|instrumental|beat|theme|melody|film|drama\w*)\b/i;
-
-const folder = () => ensureDir(path.join(home(), 'music'));
+const catalogue = () => readJson(path.join(ROOT, 'music', 'freepd.json'), { tracks: [] });
+// the style's moods in the catalogue's own words
+const SHELVES = {
+  tense: ['scoring', 'horror'],
+  mystery: ['scoring', 'horror'],
+  story: ['scoring', 'epic'],
+  calm: ['romantic', 'misc'],
+  reflective: ['romantic', 'scoring'],
+  warm: ['romantic', 'upbeat'],
+  curious: ['scoring', 'comedy'],
+  upbeat: ['upbeat', 'electronic'],
+  hopeful: ['upbeat', 'romantic'],
+  epic: ['epic', 'scoring'],
+};
+// words a person or a script uses for a feeling, and what such a track tends to be called or shelved under
+const NEAR = {
+  tense: 'suspense enemy danger night asking hidden find horror scoring',
+  suspense: 'tense enemy danger night asking hidden find horror scoring',
+  mystery: 'mysterious secret hidden asking lurking dark horror scoring',
+  heist: 'heists assassin tactics find secret scoring',
+  sad: 'lonely requiem winter waltz piano romantic',
+  dramatic: 'drama conflict epic scoring',
+  cinematic: 'blockbuster epic scoring drama',
+  curious: 'magic slice mischief scoring comedy',
+  funny: 'comedy silly mischief',
+  hopeful: 'inspiration shining upbeat romantic',
+  happy: 'upbeat sunshine funshine',
+  piano: 'piano waltz romantic',
+  space: 'space alien electronic',
+  strings: 'drama scoring epic',
+  dark: 'horror night hallway abyss',
+};
 
 /** Tracks found before and kept on this computer. */
 export function foundTracks() {
@@ -78,47 +103,34 @@ export function foundTracks() {
   );
 }
 
-/** What to look for: a few plain words each. Only these words leave the computer. */
-export function searchWords(asked = {}, moods = []) {
-  const given = (Array.isArray(asked?.search) ? asked.search : [asked?.search])
-    .filter((q) => typeof q === 'string')
-    .map((q) =>
-      q
-        .toLowerCase()
-        .replace(/[^a-z ]+/g, ' ')
-        .trim()
-        .split(/\s+/)
-        .slice(0, 3)
+const one = (w) => (w.length > 3 ? w.replace(/s$/, '') : w); // heist and heists are one word
+
+/** The catalogue in the order it fits some words and a style's moods. No AI and no connection needed. */
+export function shortlist({ search = [], moods = [], duration = 40, avoid = [] } = {}) {
+  const words = [
+    ...new Set(
+      [search]
+        .flat()
         .join(' ')
-    )
-    .filter(Boolean);
-  const plain = {
-    tense: 'suspense music',
-    mystery: 'mystery music',
-    calm: 'sad piano',
-    reflective: 'emotional piano',
-    warm: 'warm music',
-    curious: 'curious music',
-    upbeat: 'upbeat music',
-    hopeful: 'hopeful music',
-    epic: 'epic music',
-    story: 'cinematic music',
-  };
-  return [...new Set([...given.slice(0, 3), ...moods.map((m) => plain[m]).filter(Boolean)])].slice(0, 4);
+        .toLowerCase()
+        .match(/[a-z]+/g) || []
+    ),
+  ];
+  const near = new Set(words.flatMap((w) => (NEAR[w] || '').split(' ').filter(Boolean)));
+  const shelves = moods.flatMap((m) => SHELVES[m] || []);
+  return catalogue()
+    .tracks.filter((t) => t.seconds >= duration && !avoid.includes(keptName(t)))
+    .map((t) => {
+      const name = `${t.title} ${t.mood}`.toLowerCase().match(/[a-z]+/g) || [];
+      const score =
+        name.reduce((n, w) => n + (words.some((x) => one(x) === one(w)) ? 3 : near.has(w) ? 1.2 : 0), 0) +
+        (shelves.includes(t.mood) ? 2 - shelves.indexOf(t.mood) * 0.3 : 0);
+      return { ...t, score };
+    })
+    .sort((a, b) => b.score - a.score);
 }
 
-/** Is this search result a usable bed? Public domain, long enough, and music rather than a noise or a voice. */
-export function usable(r, seconds = 30) {
-  const words = [r?.title, ...(r?.tags || []).map((t) => t.name)].join(' , ');
-  return (
-    ['cc0', 'pdm'].includes(r?.license) &&
-    /^https:\/\//.test(r?.url || '') &&
-    Number(r.duration) / 1000 >= Math.max(40, seconds * 0.9) &&
-    Number(r.duration) / 1000 <= 600 &&
-    MUSICAL.test(words) &&
-    !WRONG.test(words)
-  );
-}
+const keptName = (t) => `${slug(t.title).slice(0, 40)}-${t.sha1.slice(0, 6)}.mp3`;
 
 /** How well a track carries a video: it plays without holes, it has a pulse, and it is not one flat drone. */
 export function judge(heard, duration) {
@@ -137,105 +149,65 @@ export function judge(heard, duration) {
   );
 }
 
-async function search(words, signal) {
-  const res = await fetch(`${SEARCH}?${new URLSearchParams({ q: words, license: 'cc0,pdm', page_size: '20' })}`, {
-    signal: deadline(signal, 12000),
+/** Fetch one track of the catalogue, unless it is here already, and check that it is the file it should be. */
+async function fetchTrack(t, signal) {
+  const to = path.join(ensureDir(path.join(home(), 'music')), keptName(t));
+  if (exists(to)) return to;
+  const res = await fetch(catalogue().base + t.file.split('/').map(encodeURIComponent).join('/'), {
+    signal: deadline(signal, 60000),
     headers: { 'User-Agent': 'hasami' },
   });
-  if (!res.ok) return [];
-  return (await res.json()).results || [];
+  if (!res.ok) throw new Error(`the library answered ${res.status}`);
+  const data = Buffer.from(await res.arrayBuffer());
+  if (crypto.createHash('sha1').update(data).digest('hex') !== t.sha1)
+    throw new Error('the file is not the one listed');
+  fs.writeFileSync(to, data);
+  return to;
 }
 
 /**
- * Find a public domain track for a story, fetch the likeliest few, listen to each and keep the best one.
- * Returns the kept record { file, title, creator, licence, page, bpm } or null.
+ * Find a public domain track for a story: whoever read the script picks from the catalogue (`choose`), the likeliest few
+ * are fetched and listened to, and the best one is kept. Returns { file, title, creator, licence, page, bpm } or null.
  */
-export async function findMusic({
-  search: asked,
-  moods = [],
-  duration = 40,
-  avoid = [],
-  choose,
-  signal,
-  fresh = false,
-} = {}) {
-  const words = searchWords({ search: asked }, moods);
-  if (!words.length) return null;
-  const known = foundTracks();
-  const old = known.filter((t) => !avoid.includes(t.file) && t.words?.includes(words[0]) && t.seconds >= duration);
-  if (old.length && !fresh) return old.sort((a, b) => b.score - a.score)[0];
-  const lists = await Promise.all(words.map((w) => search(w, signal).catch(() => [])));
-  if (signal?.aborted) throw new Error('Stopped.');
-  const seen = new Set([...known.map((t) => t.id)]);
-  let picks = [];
-  // the first words are the closest to the story: take from each list in turn, the first list twice as often
-  for (let i = 0; i < 20 && picks.length < 24; i++)
-    lists.forEach((list, k) => {
-      const good = list.filter((r) => usable(r, duration));
-      for (const r of k === 0 ? [good[i * 2], good[i * 2 + 1]] : [good[i]])
-        if (r && !seen.has(r.id) && picks.length < 24) {
-          seen.add(r.id);
-          picks.push({ r, order: picks.length, words: words[k] });
-        }
-    });
-  // someone who has read the script says which of them fit it; without an answer, the search's own order stands
-  const order = choose
-    ? await choose(
-        picks.map(({ r }) => ({
-          title: String(r.title || '').slice(0, 90),
-          tags: (r.tags || []).slice(0, 14).map((t) => String(t.name).slice(0, 24)),
-          seconds: Math.round(r.duration / 1000),
-        }))
-      )
-    : null;
-  if (Array.isArray(order)) picks = [...new Set(order)].map((i) => picks[i]).filter(Boolean);
-  picks = picks.slice(0, 5).map((p, i) => ({ ...p, order: i }));
-  const dir = folder();
+export async function findMusic({ search, moods = [], duration = 40, avoid = [], choose, signal } = {}) {
+  const list = shortlist({ search, moods, duration, avoid });
+  if (!list.length) return null;
+  const order = choose ? await choose(list) : null;
+  const picks = (Array.isArray(order) && order.length ? [...new Set(order)].map((i) => list[i]) : list)
+    .filter(Boolean)
+    .slice(0, 3);
+  const { page, licence } = catalogue();
   const heard = await Promise.all(
-    picks.map(async ({ r, order, words: w }) => {
-      const ext = /^[a-z0-9]{2,4}$/.test(r.filetype || '') ? r.filetype : 'mp3';
-      const file = `${slug(r.title || 'track').slice(0, 40)}-${crypto.createHash('sha1').update(String(r.id)).digest('hex').slice(0, 6)}.${ext}`;
-      const to = path.join(dir, file);
+    picks.map(async (t, i) => {
       try {
-        const res = await fetch(r.url, { signal: deadline(signal, 20000), headers: { 'User-Agent': 'hasami' } });
-        if (!res.ok || Number(res.headers.get('content-length')) > 40e6) return null;
-        const data = Buffer.from(await res.arrayBuffer());
-        if (data.length > 40e6) return null;
-        fs.writeFileSync(to, data);
-        const info = await probe(to); // a page or a broken file is thrown out here
-        if (!info.hasAudio) throw new Error('no sound');
-        const l = listen(await readMono(to, { signal }));
+        const l = listen(await readMono(await fetchTrack(t, signal), { signal }));
+        const score = Math.round((judge(l, duration) - i * 0.8) * 100) / 100;
         return {
-          file,
-          id: r.id,
-          title: String(r.title || 'Untitled').slice(0, 120),
-          creator: String(r.creator || 'unknown').slice(0, 80),
-          licence: r.license === 'cc0' ? 'CC0 1.0' : 'Public Domain Mark',
-          page: r.foreign_landing_url || r.url,
-          seconds: Math.round(l.seconds),
+          file: keptName(t),
+          title: t.title,
+          creator: t.creator,
+          licence,
+          page,
+          seconds: t.seconds,
           bpm: l.bpm,
-          words: [w],
-          score: Math.round((judge(l, duration) - order * (choose ? 0.7 : 0.35)) * 100) / 100,
+          score,
         };
       } catch (err) {
-        fs.rmSync(to, { force: true });
         if (signal?.aborted) throw err;
         return null;
       }
     })
   );
-  const ranked = heard.filter(Boolean).sort((a, b) => b.score - a.score);
-  // the runners-up stay for another video; what sounds broken does not
-  for (const t of ranked.filter((x) => x.score < 0)) fs.rmSync(path.join(dir, t.file), { force: true });
-  const good = ranked.filter((t) => t.score >= 0);
+  const good = heard.filter(Boolean).sort((a, b) => b.score - a.score);
   if (!good.length) return null;
-  const all = [...good, ...known].slice(0, KEEP);
+  const dir = path.join(home(), 'music');
+  const known = foundTracks().filter((k) => !good.some((g) => g.file === k.file));
   for (const t of known.slice(Math.max(0, KEEP - good.length))) fs.rmSync(path.join(dir, t.file), { force: true });
   writeJson(path.join(dir, 'found.json'), {
-    note: 'Public domain music Hasami found. Checked by a program for length, holes and beat, not by a person.',
-    tracks: all,
+    note: 'Public domain music Hasami fetched for videos.',
+    tracks: [...good, ...known].slice(0, KEEP),
   });
-  return good.find((t) => !avoid.includes(t.file)) || null;
+  return good[0];
 }
 
 // ---------- made for this video ----------

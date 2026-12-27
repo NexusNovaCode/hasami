@@ -5,7 +5,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { listen, startFor } from '../src/beat.js';
 import { ffmpeg, ffmpegPath, probe } from '../src/ffmpeg.js';
-import { judge, searchWords, usable } from '../src/music.js';
+import { pickRecordings } from '../src/foley.js';
+import { judge, shortlist } from '../src/music.js';
 import { mergeStyle, validateEdit } from '../src/plan.js';
 import { measureBed, render } from '../src/render.js';
 
@@ -39,28 +40,25 @@ test('the beat is heard, and the music starts so a beat lands on the moment', ()
   assert.equal(startFor(h, 70, 5), 0, 'a track shorter than the video plays from its start');
 });
 
-test('only public domain music is taken, never voices or noises', () => {
-  const r = {
-    license: 'cc0',
-    url: 'https://x.org/a.mp3',
-    duration: 90000,
-    title: 'Sad Piano Background Music',
-    tags: [],
-  };
-  assert.ok(usable(r));
-  assert.ok(!usable({ ...r, license: 'by' }));
-  assert.ok(!usable({ ...r, duration: 9000 }));
-  assert.ok(!usable({ ...r, url: 'http://x.org/a.mp3' }));
-  assert.ok(!usable({ ...r, tags: [{ name: 'vocals' }] }));
-  assert.ok(!usable({ ...r, title: 'door slam', tags: [{ name: 'foley' }] }));
+test('the music catalogue holds only known composers, and fits a feeling without an AI', () => {
+  const all = shortlist({ duration: 0 });
+  assert.ok(all.length > 150);
+  assert.ok(all.every((t) => t.creator && /^[0-9a-f]{40}$/.test(t.sha1) && t.seconds >= 50));
+  const heist = shortlist({ search: ['tense heist'], moods: ['tense'], duration: 45 });
+  assert.equal(heist[0].title, 'Patron Saint of Heists');
+  const [first] = shortlist({ moods: ['tense'], duration: 200 });
+  assert.ok(first.seconds >= 200);
 });
 
-test('a search sends a few plain words and nothing else', () => {
-  assert.deepEqual(searchWords({ search: ['Tense piano for Mr. Smith at 12 Oak Road'] }, ['calm']), [
-    'tense piano for',
-    'sad piano',
-  ]);
-  assert.deepEqual(searchWords({}, []), []);
+test('only free recordings that are called what was asked are used as a sound', () => {
+  const r = { license: 'cc0', url: 'https://x.org/a.mp3', duration: 3000, title: 'Door handle', tags: [] };
+  const n = (x) => pickRecordings([{ ...r, ...x }], 'door handle', 0.3, 25).length;
+  assert.equal(n({}), 1);
+  assert.equal(n({ license: 'by' }), 0);
+  assert.equal(n({ duration: 90000 }), 0);
+  assert.equal(n({ url: 'http://x.org/a.mp3' }), 0);
+  assert.equal(n({ title: 'Kitchen' }), 0);
+  assert.equal(n({ title: 'Door handle song' }), 0);
 });
 
 test('a track full of holes is judged worse than one that plays', () => {

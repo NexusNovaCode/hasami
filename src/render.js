@@ -240,7 +240,7 @@ export function buildRender(edit, ctx) {
     const fadeOut = Math.min(1.5, edit.duration / 3);
     ag.push(
       `[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${f(edit.duration)},asetpts=PTS-STARTPTS,` +
-        `volume=${f(known ? Math.max(-40, Math.min(24, lv.voice - lv.music - edit.music.under + (edit.music.duck ? DIP : 0))) : -8)}dB,afade=t=in:st=0:d=0.4,afade=t=out:st=${f(edit.duration - fadeOut)}:d=${f(fadeOut)}[mus]`
+        `volume=${f(known ? Math.max(-40, Math.min(24, lv.voice - lv.music - edit.music.under + (edit.music.duck ? DIP : 0))) : -8)}dB,${hush(edit.music.hush)}afade=t=in:st=0:d=0.4,afade=t=out:st=${f(edit.duration - fadeOut)}:d=${f(fadeOut)}[mus]`
     );
     if (edit.music.duck) {
       ag.push(`[${a}]asplit=2[voice][key]`);
@@ -282,6 +282,15 @@ export function buildRender(edit, ctx) {
     layered,
     wantsLayers,
   };
+}
+
+/** The bed holding its breath: down to almost nothing inside [from, to], and back at full level the moment it ends. */
+function hush(span) {
+  if (!span) return '';
+  const [a, b] = span;
+  const down = `clip((t-${f(a)})/0.18,0,1)`,
+    back = `clip((t-${f(b - 0.02)})/0.02,0,1)`;
+  return `volume='1-0.92*${down}*(1-${back})':eval=frame,`;
 }
 
 /** The loudness of the voice and of the part of the track that plays under it, or null when either is silent. */

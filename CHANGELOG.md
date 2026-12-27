@@ -2,6 +2,11 @@
 
 ## 0.1.1 (2026-12-27)
 
+- Videos made from words are now stories. The new default style, `story`, finds the person, the place and the strangest true fact in your subject, writes it to be told and not reported, and picks the best of eight titles. `explainer` is still there for "how does it work".
+- Stories filmed with real people and places. With Blender (free) installed, `hasami film setup` has a story acted out: people who walk, look and hold things, in rooms and streets with real light. The AI looks at every shot and repairs it before filming. Without Blender, stories are drawn in the 3D room as before.
+- Music you can hear. The music was often 20 dB or more under the voice; now both are measured and it sits about 10 dB under.
+- Hasami looks for music by itself: a composed, public domain track that fits the story, from a catalogue of about 200, starting where a strong beat lands on the turn, and holding its breath just before it. `hasami music find "tense heist"` does it by hand. Turn it off with `"music": { "find": false }` in `config.json`. A music maker of your own can be plugged in.
+- Real sounds without a sound maker: Hasami looks for a free recording of each, and for the air of each place. The library it asks allows ten new searches a day.
 - A cold read for videos made from words: before the voice is recorded, a fresh AI that knows nothing about the subject hears the script once and says where it was lost or bored; those lines are rewritten once. It adds up to two short AI calls to a first version. Turn it off in a style with `"cold_read": false`.
 - A free, more lively voice for people with an NVIDIA graphics card: describe the narrator in words and Qwen3-TTS makes it, on your computer (`hasami voice use qwen`).
 - 3D scenes look much more real. Light comes from everywhere, so gaps and corners go softly dark. Things are made of real materials (brushed steel, copper, enamel, rubber, wood), objects can have up to 90 parts with screws, coils, gears and printed plates, and doors swing on hinges. Worktops, floors and tables are real scanned stone and wood.

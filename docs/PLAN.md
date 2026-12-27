@@ -39,7 +39,7 @@ Times are seconds. `in` and `out` are times in a source file. `at` and `dur` are
 | `titles` | Short text. `pos`: `top`, `center` or `bottom`. |
 | `captions.emphasis` | Words that take the accent colour. |
 | `captions.replace` | Fixes for misheard words, applied wherever the word is shown. |
-| `music` | One bed under the whole video, looped if short, faded out at the end. `duck` lowers it while someone speaks. |
+| `music` | One bed under the whole video, looped if short, faded out at the end. `under` is how far under the voice it sits, in dB: both are measured when the video is made, so a quiet track is brought up and a loud one down. `duck` lowers it a little more while someone speaks. `in` is the second of the track to start from. `hush: [from, to]` makes it hold its breath there and land again. |
 | `sfx` | One-shot sounds at a time. |
 
 Fields the renderer adds when it saves a plan: `version`, `sources`, `duration`, and `t0` / `t1` on each clip (where the clip sits in the finished video).

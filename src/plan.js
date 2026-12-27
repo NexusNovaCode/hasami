@@ -230,6 +230,9 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
         duck: input.music.duck ?? style.music.duck,
         in: Math.max(0, num(input.music.in, 0)),
       };
+      // [from, to]: the music holds its breath there, up to two seconds, and lands again at `to`
+      const [a, b] = Array.isArray(input.music.hush) ? input.music.hush.map(Number) : [];
+      if (a >= 0 && b - a >= 0.25 && b - a <= 2.5 && b < total) edit.music.hush = [round(a), round(b)];
     }
   }
   // A narration track: the voice of a video made from words. It plays over the clips from the start.

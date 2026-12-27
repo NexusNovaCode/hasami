@@ -1142,7 +1142,7 @@ function renderHome() {
 
   const words = () => !draft.files.some(isVideo);
   const chosen = () =>
-    draft.style || (words() ? 'explainer' : a.styles.find((x) => x.origin === 'yours')?.id || 'talking-head-short');
+    draft.style || (words() ? 'story' : a.styles.find((x) => x.origin === 'yours')?.id || 'talking-head-short');
   const ta = h('textarea', {
     class: 'ask',
     rows: 2,

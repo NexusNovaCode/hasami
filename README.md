@@ -198,6 +198,7 @@ Eight starter styles ship in [`styles/`](styles/). The editor picks one from wha
 | `punchy-short` | Fast news, tips and hype from footage |
 | `wide-talk` | 16:9 talks, courses and webinar clips |
 | `clean-cut` | The speaker alone: just the cut, no graphics |
+| `story` | A true story from words alone: the default when you add no footage. Written to be told, with a title chosen from eight, music and real sounds, and acted out by people in real places when Blender is installed |
 | `explainer` | A narrated explainer from words alone, shot in a realistic, cinematic 3D room |
 | `paper-explainer` | The same in a handmade paper look, moving like stop-motion |
 | `low-poly-explainer` | The same in a bright low-poly look |
@@ -218,6 +219,9 @@ They are starting points. A reference always outranks them, and a style is yours
 | [docs/PATHS.md](docs/PATHS.md) | You are not sure what to ask for. Every path, with example words. |
 | [knowledge/CRAFT.md](knowledge/CRAFT.md) | What makes a cut good: the rules the editor follows and the check measures. |
 | [knowledge/SCRIPTING.md](knowledge/SCRIPTING.md) | Writing a script that sounds like a person. |
+| [knowledge/STORY.md](knowledge/STORY.md) | Finding a story, titling it and telling it. |
+| [knowledge/film.md](knowledge/film.md) | How a story is filmed in Blender. |
+| [docs/SOUNDS.md](docs/SOUNDS.md) | Where the music and the sounds come from, and plugging in your own makers. |
 | [docs/STYLES.md](docs/STYLES.md) | How a style is built, saved, locked and shared. |
 | [docs/SOURCES.md](docs/SOURCES.md) | Where b-roll, 3D, animation and generated shots can come from. |
 | [knowledge/scenes.md](knowledge/scenes.md) | The scene kit behind videos made from words, and how to record your own three.js or canvas page. |
@@ -236,7 +240,7 @@ Being clear about what 0.1 is not:
 - **Editing scope.** Cuts, reframing with a fixed focus point per clip, punch-ins and slow pushes, captions, titles, picture and video overlays, music, sounds, loudness, and drawn scenes (titles, diagrams, charts, simple 3D) for videos made from words. No subject tracking, colour grading or multi-camera sync. Cutting the speaker out (for words behind them or a blurred background) needs a masking tool you choose ([docs/MATTING.md](docs/MATTING.md)). For those, hand the cut to Resolve or Premiere (`hasami export --edl`) or add a clip made elsewhere ([docs/SOURCES.md](docs/SOURCES.md)).
 - **Seeing depends on your AI.** Every editor gets the transcript, your words, file names and measurements. Hasami also hands over pictures: sheets of frames from your footage and the current cut, and the exact frame each note is about with your marked area boxed. A model that can look at pictures uses them (wired for Claude Code and Codex CLI; run once with Claude Code so far). One that cannot still works from the rest, and asks ("where are you in the frame?").
 - **Voices.** Out of the box the only voice is your computer's own, which is plain. One command (`hasami voice setup`) or one button (Voice, on the home page) installs Kokoro, a free, open voice model that sounds natural and runs on your computer. ElevenLabs, Fish Audio, Google Cloud and OpenAI voices work with your own key; they are wired from their documentation and not yet run by the authors. Your own recording always wins.
-- **Pictures.** Scenes are shot in a lit 3D room with a small set of built-in objects (a chip, a phone, a server, cubes, a coin, an orb, a globe, a network, bars). It does not model arbitrary real things, people or places. For those add a photo, footage, a Blender render or a generated shot: **Tools** in the app lists what is installed and gives you a request to hand to your AI. Hasami does not post anywhere.
+- **Pictures.** Scenes are shot in a lit 3D room with a small set of built-in objects (a chip, a phone, a server, cubes, a coin, an orb, a globe, a network, bars). With Blender installed, `hasami film setup` films stories instead: people, rooms, streets, vehicles and weather, 15 to 30 minutes for a short on a good graphics card. People there are a free library's, never a likeness, and they do not talk on camera. For anything else add a photo, footage, a Blender render or a generated shot: **Tools** in the app lists what is installed and gives you a request to hand to your AI. Hasami does not post anywhere.
 - **Tested so far:** whole videos on Windows with Claude Code, faster-whisper and Kokoro. CI runs the tests on Linux, macOS and Windows. Other AI tools, voices and transcribers are wired from their documentation but not yet proven. [docs/SUPPORT.md](docs/SUPPORT.md) has the full table. Reports are welcome.
 - **Quality follows the model.** A strong model cuts for story; a small local one mostly trims.
 - **Word times are approximate.** Cuts are padded to stay off words, and the check flags the ones that are not. Listen to the joins.
