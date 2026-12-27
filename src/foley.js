@@ -412,7 +412,7 @@ export async function placeSounds(projectDir, scenes, duration, { signal, onWait
   for (const a of asked) {
     const n = soundName(a);
     if (!exists(path.join(shelf, n))) continue;
-    fs.copyFileSync(path.join(shelf, n), path.join(projectDir, 'media', n));
+    fs.copyFileSync(path.join(shelf, n), path.join(ensureDir(path.join(projectDir, 'media')), n));
     // `level` is against the voice, which the mix brings to about the level sounds are kept at
     cues.push({ src: n, at: a.at, gain_db: round(a.level), kind: 'made', say: a.say });
   }

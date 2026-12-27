@@ -9,6 +9,7 @@ import { setConfig } from '../src/config.js';
 import { aloud, cleanest, cleanSounds, finishTake, placeSounds, soundName } from '../src/foley.js';
 import { addModel, listModels, modelPieces, modelsText } from '../src/models.js';
 import { cleanParts, METRE, validateScenes } from '../src/scenes.js';
+import { writeStereoWav } from '../src/score.js';
 
 process.env.HASAMI_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-objects-'));
 
@@ -157,9 +158,46 @@ test('sounds are checked, and left out with a reason when there is no sound make
   const s = cleanSounds([{ at: 1, say: ' a  click ' }, { at: 'x', say: 'no' }, { at: 2 }], 5);
   assert.deepEqual(s, [{ at: 1, say: 'a click', seconds: 2, level: -16 }]);
   assert.match(soundName(s[0]), /^sfx-made-a-click-[0-9a-f]{8}\.wav$/);
-  const out = await placeSounds(process.env.HASAMI_HOME, [{ sounds: s }], 5);
-  assert.equal(out.cues.length, 0);
-  assert.match(out.notes[0], /no sound maker/);
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => assert.fail('switched off, so nobody is asked');
+  setConfig({ sound: { find: false } });
+  try {
+    const out = await placeSounds(process.env.HASAMI_HOME, [{ sounds: s }], 5);
+    assert.equal(out.cues.length, 0);
+    assert.match(out.notes[0], /no sound maker/);
+  } finally {
+    setConfig({ sound: undefined });
+    globalThis.fetch = real;
+  }
+});
+
+test('without a sound maker a free recording is found, credited and kept, and a full library is not asked again', async () => {
+  const wav = path.join(process.env.HASAMI_HOME, 'knock.wav');
+  const knock = Float32Array.from({ length: 48000 }, (_, i) => Math.sin(i / 20) * Math.exp(-i / 6000) * 0.6);
+  writeStereoWav(wav, knock, knock);
+  const real = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = async (url) => {
+    if (!String(url).includes('openverse')) return new Response(fs.readFileSync(wav));
+    asked++;
+    if (asked > 1) return new Response('{}', { status: 429, headers: { 'retry-after': '80000' } });
+    const one = { title: 'Door knock', creator: 'Someone', license: 'cc0', url: 'https://x.org/k.wav', duration: 1000 };
+    return Response.json({ results: [one] });
+  };
+  try {
+    const project = path.join(process.env.HASAMI_HOME, 'found');
+    const get = (say) => placeSounds(project, [{ sounds: [{ at: 1, say, seconds: 1 }] }], 5);
+    const { cues } = await get('door knock');
+    assert.equal(cues.length, 1);
+    assert.ok(fs.existsSync(path.join(project, 'media', cues[0].src)));
+    const book = JSON.parse(fs.readFileSync(path.join(process.env.HASAMI_HOME, 'sounds', 'found.json'), 'utf8'));
+    assert.equal(book[cues[0].src].licence, 'CC0 1.0');
+    assert.equal((await get('glass breaking')).cues.length, 0);
+    assert.equal((await get('dog barking')).cues.length, 0);
+    assert.equal(asked, 2);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test('one heavy job runs at a time, a dead holder is passed over, and a stop ends the wait', async () => {
