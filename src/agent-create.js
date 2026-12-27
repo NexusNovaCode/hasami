@@ -1,8 +1,11 @@
 // What the model reads when a video is made from words alone: first the script, then the pictures.
 import path from 'node:path';
 import { askJson, methodsBlock, recentBlock, referenceBlock, styleBlock } from './agent.js';
+import { soundMaker } from './foley.js';
+import { modelsText } from './models.js';
 import { phrases } from './plan.js';
-import { ROOT, readText } from './util.js';
+import { ask } from './providers.js';
+import { extractJson, ROOT, readText } from './util.js';
 
 const knowledge = (name) => readText(path.join(ROOT, 'knowledge', name));
 
@@ -19,6 +22,9 @@ export async function planScript(ctx, opts = {}) {
     referenceBlock(ctx.references),
     ctx.notes ? `# Notes from the person on the previous version. Follow them.\n${ctx.notes}` : '',
     ctx.previous ? `# The previous script\n${ctx.previous}` : '',
+    ctx.stumbles
+      ? `# A first-time listener heard the previous script once\nThey knew nothing about the subject. This is where it lost them:\n${ctx.stumbles}\nRepair those lines and leave the others word for word. Say the thing in words the listener already has; a few more words are often the fix. Keep the angle, the facts, the length and the [pause] marks. Where the listener is wrong, or the person's request gives those exact words, keep the line.`
+      : '',
     `# Before you write: direct it
 - Think of three angles a good channel could take on this (a question the viewer has, a surprising fact, a small story or "what if"). Pick the one with the strongest hook and a payoff the viewer can use or repeat. Name it in "say".
 - Choose the signature: ONE visual idea that carries the whole video, an object, a place or a metaphor the pictures keep returning to and changing (one microwave opened up, a calendar that fills, a city seen from above). Not a new gimmick in every scene. One strong idea beats ten decorations.
@@ -46,6 +52,55 @@ One JSON object:
   return askJson(prompt, opts);
 }
 
+const STUMBLES = {
+  lost: 'did not understand',
+  bored: 'would have swiped away',
+  talked_at: 'sounded like an advert or a machine',
+  misled: 'believed something untrue',
+};
+
+/**
+ * The cold read: a fresh ask, given the script and nothing else, hears it once as someone who knows nothing about it.
+ * Whoever wrote the script knows the subject by then and cannot hear what is missing.
+ * Returns { clear, notes } or null when there was no usable answer: it is a hint for one rewrite, never a gate.
+ */
+export async function coldRead(script, opts = {}) {
+  const lines = script
+    .replace(/\[pause[^\]]*\]/gi, '\n')
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const prompt = `You are an ordinary person scrolling on your phone with the sound on. You are not an editor and you know nothing about this subject. A video starts and you hear each line once, at speed, with no rewind.
+
+${lines.map((l, i) => `${i + 1}. ${l}`).join('\n')}
+
+Notice what happened in your head on each line, then reply with one JSON object only:
+{
+  "stay": true or false: would you have kept watching after line 1,
+  "retell": "what it was about, told to a friend from memory in two sentences",
+  "stumbles": [ { "line": 1, "kind": "lost", "why": "what you did not know or thought instead" } ]
+}
+"kind" is one of: "lost" (a word, name, step or number you did not follow), "bored" (you would swipe here), "talked_at" (it sounded like an advert, a lesson or a machine), "misled" (you believed something that turned out untrue).
+Name only lines an ordinary person would really trip on. An empty list is a good answer when it is true. Do not suggest rewrites.`;
+  let heard;
+  try {
+    heard = extractJson(
+      await ask(opts.provider.id, prompt, { signal: opts.signal, timeout: 4 * 60 * 1000, json: true })
+    );
+  } catch (err) {
+    if (opts.signal?.aborted) throw err;
+    return null;
+  }
+  if (typeof heard.stay !== 'boolean' || !Array.isArray(heard.stumbles)) return null;
+  const found = heard.stumbles.filter((s) => STUMBLES[s?.kind] && lines[s.line - 1]).slice(0, 6);
+  const notes = [
+    heard.stay ? '' : `- The first line did not hold them: "${lines[0]}"`,
+    ...found.map((s) => `- "${lines[s.line - 1]}" (${STUMBLES[s.kind]}): ${String(s.why || '').slice(0, 300)}`),
+    heard.retell ? `- What they took from it: ${String(heard.retell).slice(0, 400)}` : '',
+  ].filter(Boolean);
+  return { clear: heard.stay && !found.length, notes: notes.join('\n') };
+}
+
 /** Step 2: the pictures, timed to the recorded voice. */
 export async function planScenes(ctx, opts = {}) {
   const lines = phrases({ words: ctx.words })
@@ -60,6 +115,11 @@ export async function planScenes(ctx, opts = {}) {
     `The narration is recorded (${ctx.duration.toFixed(1)} s). Choose what is on screen at every moment. The picture shows what the voice is saying at that moment; it does not repeat the sentence as text.`,
     `# The narration, with the time each phrase is spoken\n${lines}`,
     `# The scene kit\n${knowledge('scenes.md')}`,
+    modelsText(),
+    soundMaker()
+      ? `# Real sounds
+A sound maker is set up. A scene may carry the real sound of what it shows: "sounds": [{ "at": 9.2, "say": "a fridge motor starting with a thunk, then a low hum", "seconds": 2.5, "level": -16 }]. Three to six in the whole video, only where the picture shows the thing that makes it, on the word that names it. Say one sound with its shape ("one firm click", "three short beeps"). Never write soft, quiet or faint: the sound comes back empty; "level" makes it quiet. "level" is dB against the voice: about -12 for a click or a clunk in a pause, -22 to -26 for a hum under words.`
+      : '',
     methodsBlock(['DIRECTING.md', 'MOTION.md']),
     `# Frame\n${ctx.format.width}x${ctx.format.height}. Captions of the narration are burned in under the scenes by the renderer, so a scene never needs to repeat the spoken sentence.`,
     `# Pictures in the project you may use in "image" scenes\n${pictures || '(none)'}`,

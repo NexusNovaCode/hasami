@@ -221,6 +221,12 @@ export function nowIso() {
   return new Date().toISOString();
 }
 
+/** One signal that fires on the person's Stop or after `ms`, whichever comes first. For every fetch. */
+export function deadline(signal, ms) {
+  const limit = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, limit]) : limit;
+}
+
 /** Pull the first JSON object out of a model's reply (it may be wrapped in prose or a code fence). */
 export function extractJson(text) {
   if (!text) throw new Error('The model returned an empty reply.');

@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { haze, layered, PRESET_LAYERS } from './kit.js';
 import {
   Accumulator,
+  halton,
   lensRadius,
   lensShear,
   loadEnv,
@@ -90,7 +91,108 @@ function toEye(pos, tg, eyeY) {
   return new THREE.Vector3(tg.x + flat.x, eyeY, tg.z + flat.z);
 }
 
+/** The models this video shows, loaded once: { name: the model's root }. One that does not load is left out. */
+const MODELS = {};
+async function loadModels(urls) {
+  const names = Object.keys(urls || {});
+  if (!names.length) return;
+  const { GLTFLoader } = await import('./vendor/addons/loaders/GLTFLoader.js');
+  await Promise.all(
+    names.map(async (n) => {
+      try {
+        MODELS[n] = (await new GLTFLoader().loadAsync(urls[n])).scene;
+      } catch (err) {
+        console.warn(`The model "${n}" did not load:`, err.message);
+      }
+    })
+  );
+}
+
+/** The wood a real desk and floor are made of; without it they fall back to plain colour. */
+const WOOD = {};
+async function loadWood() {
+  if (!REAL || !(D.scenes || []).some((s) => s.place && s.place !== 'studio')) return;
+  try {
+    const maps = await Promise.all(
+      ['color', 'normal', 'roughness'].map((n) =>
+        new THREE.TextureLoader().loadAsync(new URL(`./surfaces/wood-dark-${n}.jpg`, import.meta.url).href)
+      )
+    );
+    maps[0].colorSpace = THREE.SRGBColorSpace;
+    [WOOD.color, WOOD.normal, WOOD.roughness] = maps;
+  } catch {
+    /* plain colour */
+  }
+}
+
+// ---------- a table in a real room (Studio-Core places.json and film_blender.py): the small thing's place ----------
+// A scanned surface at its real size under the thing, soft cards of light round it, and a photograph of a real room far
+// behind, dim and out of focus. `look`: where across the photograph the lens faces; `tile`: the surface's width, metres.
+const BENCH = {
+  workbench: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.5, mat: true },
+  desk: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.09 },
+  home: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.13 },
+  bedroom: { surface: 'wood-dark', tile: 0.42, shade: [0.95, 0.74, 0.6], contrast: 1.25, look: 0.72 },
+  bathroom: { surface: 'marble', tile: 0.9, shade: [0.64, 0.64, 0.67], contrast: 1.2, look: 0.12 },
+  garage: { surface: 'concrete', tile: 1.2, shade: [0.35, 0.35, 0.38], contrast: 1.4, look: 0.55, mat: true },
+  lab: { surface: 'steel', tile: 0.8, shade: [0.48, 0.5, 0.54], contrast: 1.2, look: 0.15 },
+};
+/** The cards: where, facing where, half sizes, colour and strength; the thing is about 2 across at the middle. */
+const CARDS = [
+  [[-4.2, 5.6, 3.2], [0, 0.8, 0], 1.7, 1.2, [9.5, 8.7, 7.6]], // the warm key
+  [[4.6, 3.4, -3.4], [0, 1, 0], 0.35, 2.3, [9, 10.4, 12.6]], // a cool strip that draws the edges
+  [[1.6, 7.2, -1.2], [0, 0.5, 0], 2.4, 0.55, [3.6, 3.8, 4.2]],
+  [[4.8, 1.8, 4.4], [0, 0.8, 0], 0.5, 1.1, [1.5, 1.3, 1.1]],
+  [[-4.8, 5.2, -5.6], [0, 1, 0], 3.4, 1.5, [1.15, 1.2, 1.32]], // a dim one the shiny faces look into
+];
+const BENCH_MAPS = {};
+async function loadBenches() {
+  if (!REAL) return;
+  const places = [...new Set((D.scenes || []).map((s) => s.place))];
+  const names = places.filter((p) => BENCH[p]);
+  const get = async (path) => {
+    try {
+      return await new THREE.TextureLoader().loadAsync(new URL(path, import.meta.url).href);
+    } catch {
+      return null; // plain colour, or a dark room
+    }
+  };
+  await Promise.all(
+    names.map(async (n) => {
+      const b = BENCH[n];
+      const [room, color, normal, roughness] = await Promise.all([
+        get(`./backdrops/${n}.jpg`),
+        ...['color', 'normal', 'roughness'].map((k) => get(`./surfaces/${b.surface}-${k}.jpg`)),
+      ]);
+      if (color) color.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [color, normal, roughness]) {
+        if (!t) continue;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.anisotropy = 8;
+      }
+      BENCH_MAPS[n] = { room, color, normal, roughness };
+    })
+  );
+  if (places.some((p) => p === 'kitchen' || p === 'counter'))
+    for (const n of ['marble', 'concrete']) {
+      const [color, normal, roughness] = await Promise.all(
+        ['color', 'normal', 'roughness'].map((k) => get(`./surfaces/${n}-${k}.jpg`))
+      );
+      if (color) color.colorSpace = THREE.SRGBColorSpace;
+      BENCH_MAPS[n] = { color, normal, roughness };
+    }
+}
+// The film's curve (ACES as Narkowicz fitted it): deep blacks, highlights that roll off instead of clipping.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `vec3 CustomToneMapping( vec3 color ) {
+    vec3 x = max(color * toneMappingExposure, 0.0);
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+  }`
+);
+
 async function build() {
+  await Promise.all([loadModels(D.models), loadWood(), loadBenches()]);
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -205,6 +307,18 @@ async function build() {
     ? new THREE.HemisphereLight(mixc(T.bg, '#ffffff', 0.85), col(T.bg), 1.1)
     : new THREE.HemisphereLight(mixc(T.accent2, '#ffffff', 0.5), col(T.bg), 0.32);
   scene.add(key, key.target, rim, hemi);
+  // The light of a whole room, not of one lamp (the realistic look): each of a frame's samples lights the scene from
+  // another point of the dome overhead, with its shadow, and the frame averages them. What is open is lit from
+  // everywhere; a gap, a seam or the foot of a thing is reached by few of them and goes softly dark.
+  const dome = REAL ? new THREE.DirectionalLight('#eef2ff', 1.5) : null;
+  if (dome) {
+    dome.castShadow = true;
+    dome.shadow.mapSize.set(1024, 1024);
+    dome.shadow.radius = draft ? 7 : 4;
+    dome.shadow.bias = -0.0006;
+    dome.shadow.normalBias = 0.025;
+    scene.add(dome, dome.target);
+  }
 
   // Practical lights far back: thin bars of colour the lens turns soft. They give every text scene depth.
   const bars = new THREE.Group();
@@ -340,6 +454,43 @@ async function build() {
     t.repeat.set(3, 1);
     return t;
   }
+  /** Real dark wood (ambientCG, CC0: docs/SOURCES.md) on a material, repeated rx by ry times. */
+  function boards(m, rx, ry, light = 1.1) {
+    if (!WOOD.color) return m;
+    m.color.setRGB(light, light * 0.94, light * 0.9);
+    const put = (t) => {
+      const c = t.clone();
+      c.wrapS = c.wrapT = THREE.RepeatWrapping;
+      c.repeat.set(rx, ry);
+      c.anisotropy = 8;
+      c.needsUpdate = true;
+      return c;
+    };
+    m.map = put(WOOD.color);
+    m.normalMap = put(WOOD.normal);
+    m.roughnessMap = put(WOOD.roughness);
+    m.roughness = Math.min(1, m.roughness * 1.6);
+    return m;
+  }
+  /** A scanned surface on a material, `rx` by `ry` repeats of it, its colour multiplied by `shade`. */
+  function scanned(m, maps, rx, ry, shade) {
+    if (!maps?.color) return m;
+    const put = (t) => {
+      if (!t) return null;
+      const c = t.clone();
+      c.wrapS = c.wrapT = THREE.RepeatWrapping;
+      c.repeat.set(rx, ry);
+      c.anisotropy = 8;
+      c.needsUpdate = true;
+      return c;
+    };
+    m.color.setRGB(...shade);
+    m.map = put(maps.color);
+    m.normalMap = put(maps.normal);
+    m.roughnessMap = put(maps.roughness);
+    m.roughness = 1;
+    return m;
+  }
   function tileTex() {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
@@ -377,6 +528,18 @@ async function build() {
       g.visible = false;
       scene.add(g);
       return (PLACES[name] = { group: g, lamps, kitchen: true, eyeY: (EYE - WORK) * K });
+    }
+    if (REAL && name === 'kitchen') {
+      // the same kitchen for a thing that stands on its floor, in a gap in the run: a fridge, a washer, an oven
+      g.visible = false;
+      scene.add(g);
+      return (PLACES[name] = { group: g, lamps, kitchen: true, onFloor: true, eyeY: EYE * K });
+    }
+    if (REAL && BENCH[name]) {
+      g.visible = false;
+      scene.add(g);
+      // a table is about 0.74 m high; the eye is that of a person standing over it
+      return (PLACES[name] = { group: g, lamps, bench: BENCH[name], maps: BENCH_MAPS[name], eyeY: (EYE - 0.74) * K });
     }
     if (name === 'counter') {
       const top = shadow(
@@ -447,11 +610,22 @@ async function build() {
         g.add(L, L.target);
         lamps.push(L);
       }
-    } else if (name === 'desk') {
+    } else {
       const top = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(14, 0.16, 4.2),
-          new THREE.MeshStandardMaterial({ flatShading: FLAT, map: woodTex(), roughness: 0.48, metalness: 0.02 })
+          REAL
+            ? boards(
+                new THREE.MeshPhysicalMaterial({
+                  color: '#4a2f22',
+                  roughness: 0.42,
+                  envMapIntensity: 0.4,
+                  specularIntensity: 0.6,
+                }),
+                6,
+                1.8
+              )
+            : new THREE.MeshStandardMaterial({ flatShading: FLAT, map: woodTex(), roughness: 0.48, metalness: 0.02 })
         )
       );
       top.position.set(0, -0.08, -0.3);
@@ -498,16 +672,130 @@ async function build() {
     return (PLACES[name] = { group: g, lamps, eyeY: REAL && name === 'desk' ? (EYE - 0.74) * K : null });
   }
 
+  /** The table and the room behind it, once every thing shown on it is known. */
+  function dressBench(place, boxes) {
+    const { bench: b, maps, group: grp } = place;
+    let half = 0.3; // how far the largest thing shown here reaches from the middle
+    for (const x of boxes) half = Math.max(half, -x.min.x, x.max.x, -x.min.z, x.max.z);
+    // the cards stand close, so their light falls away over the table: what is far from the thing goes dark
+    const pool = (sh, repX, repY) => {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `vec2 fromThing = (vMapUv / vec2(${repX.toFixed(4)}, ${repY.toFixed(4)}) - 0.5) * vec2(30.0, 16.0) + vec2(0.0, 2.0);
+        outgoingLight *= 0.12 + 0.88 / pow(1.0 + dot(fromThing, fromThing) / ${(half * half * 14).toFixed(4)}, 1.5);
+        #include <opaque_fragment>`
+      );
+    };
+    const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 1 });
+    m.color.setRGB(...(maps?.color ? b.shade : [0.03, 0.02, 0.016]));
+    if (maps) {
+      const w = 30,
+        d = 16,
+        put = (t) => {
+          if (!t) return null;
+          const c = t.clone();
+          c.repeat.set(w / (b.tile * K), d / (b.tile * K));
+          c.needsUpdate = true;
+          return c;
+        };
+      m.map = put(maps.color);
+      m.normalMap = put(maps.normal);
+      m.roughnessMap = put(maps.roughness);
+      if (m.map)
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+            diffuseColor.rgb = diffuse * pow(max(diffuseColor.rgb / max(diffuse, vec3(1e-4)), 0.0), vec3(${b.contrast.toFixed(3)}));`
+          );
+          pool(sh, 30 / (b.tile * K), 16 / (b.tile * K));
+        };
+    }
+    const top = new THREE.Mesh(new RoundedBoxGeometry(30, 0.5, 16, 2, 0.02), m);
+    // the box's own top face carries the pattern; the thing stands on y = 0
+    top.position.set(0, -0.252, -2);
+    top.receiveShadow = true;
+    grp.add(top);
+    place.floor = top;
+    if (b.mat) {
+      const mat = new THREE.Mesh(
+        new RoundedBoxGeometry(half * 3.9, 0.02, half * 3.2, 2, 0.008),
+        new THREE.MeshStandardMaterial({
+          color: new THREE.Color(0.02, 0.023, 0.03),
+          roughness: 0.7,
+          envMapIntensity: 0.45,
+        })
+      );
+      mat.position.set(0, -0.0105, 0);
+      top.position.y -= 0.016;
+      mat.receiveShadow = true;
+      mat.userData.under = true;
+      grp.add(mat);
+    }
+    if (maps?.room) {
+      const far = new THREE.Mesh(
+        new THREE.SphereGeometry(150, 48, 32),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: false,
+          uniforms: { room: { value: maps.room }, look: { value: b.look } },
+          vertexShader:
+            'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+          // the photograph is kept as (light / 0.8) ^ 0.4, so its lamps stay brighter than its walls
+          fragmentShader: `uniform sampler2D room; uniform float look; varying vec3 d;
+            void main(){ vec3 n = normalize(d);
+              float u = fract(look + atan(n.x, -n.z) / 6.2831853);
+              // a camera looking down at a table would see the photograph's floor: the room is lowered into view
+              float v = min(0.98, 0.58 + asin(clamp(n.y, -1.0, 1.0)) / 3.14159265);
+              gl_FragColor = vec4(0.8 * pow(textureLod(room, vec2(u, v), 0.0).rgb, vec3(2.5)), 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+        })
+      );
+      far.userData.room = true;
+      place.far = far;
+      grp.add(far);
+    }
+    place.env = cardLight();
+  }
+  /** What shiny things on the table mirror: the cards, in a dark room. */
+  let cardsTex = null;
+  function cardLight() {
+    if (cardsTex) return cardsTex;
+    const s = new THREE.Scene();
+    s.background = new THREE.Color(0.03, 0.033, 0.042);
+    for (const [at, to, u, v, e] of CARDS) {
+      const card = new THREE.Mesh(
+        new THREE.PlaneGeometry(2 * u, 2 * v),
+        new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          uniforms: { e: { value: V(...e) } },
+          vertexShader:
+            'varying vec2 p; void main(){ p = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+          // bright in the middle and falling off, as a lamp behind cloth
+          fragmentShader:
+            'uniform vec3 e; varying vec2 p; void main(){ gl_FragColor = vec4(e * mix(1.9, 0.12, smoothstep(0.0, 0.62, length(p - 0.5))), 1.0); }',
+        })
+      );
+      card.position.set(...at);
+      card.lookAt(...to);
+      s.add(card);
+    }
+    cardsTex = new THREE.PMREMGenerator(renderer).fromScene(s, 0.01, 0.1, 100, { position: V(0, 0.6, 0) }).texture;
+    return cardsTex;
+  }
+
   // ---------- the realistic kitchen (Studio-Core sets.js, the "counter" stand) ----------
   // Dark and cool-neutral: graphite fronts, a dark stone worktop, a charcoal wall, a near-black floor. The style's
   // signal colours (heat, charge) stay the only strong colours on screen.
   const KITCHEN = {
     colours: {
-      front: '#202125',
-      carcass: '#121316',
+      front: '#2d3138',
+      carcass: '#191b1f',
       top: '#1e1f22',
-      wall: '#1b1c1f',
-      tile: '#26282c',
+      wall: '#33353a',
+      tile: '#3b3e44',
       floor: '#121315',
       metal: '#7d8086',
       hall: '#0f1012',
@@ -517,16 +805,17 @@ async function build() {
       socket: '#3a3b3e',
       sink: '#55585e',
     },
-    strip: { colour: '#f2f0ec', power: 0.75 }, // a neutral strip under the wall cabinets: never the orange of heat
+    strip: { colour: '#ffe3c2', power: 1.9 }, // a soft warm white under the wall cabinets, against the cool of the room
     hall: { colour: '#e9e4dc', power: 0.9 },
-    bulb: { colour: '#f4e6d4', power: 0.35 }, // the pendants: a near-neutral warm white, small
+    bulb: { colour: '#ffdcb0', power: 0.6 }, // the pendants: a near-neutral warm white, small
     aperture: 0.025, // a real room is softened, not melted (0.06 read as tilt-shift, a miniature)
   };
   /** The pieces of a kitchen run (metres, the room's frame: x along the wall, 0 = the thing's centre; y up from the
    *  floor; z out from the wall's face). Each piece: [kind, size, centre, colour key]. A thing on the worktop stands
    *  in the middle of the run; the props keep `halfGap` clear of it. */
-  function kitchenPieces(halfGap) {
+  function kitchenPieces(halfGap, onFloor = false) {
     const P = [];
+    const beside = (x) => (onFloor ? halfGap + x : x); // round a gap, everything stands on the run to its right
     const run = (x0, x1) => {
       // base cabinets with a door every 0.6 m and a drawer above it, wall cabinets with a light under them
       for (let x = x0; x < x1 - 0.05; x += 0.6) {
@@ -546,11 +835,18 @@ async function build() {
       P.push(['strip', [w - 0.1, 0.012, 0.02], [cx, 1.455, 0.3], 'strip']);
       P.push(['box', [w, 0.53, 0.01], [cx, WORK + 0.265, 0.005], 'tile']); // the backsplash: dark matte, no drawn tiles
     };
-    run(-3.6, 3.0);
     // a doorway to a dim hall past the end of the run: depth for the background to fall away into
-    P.push(['hall', [1.0, 2.1, 3.0], [3.75, 1.05, -1.5], 'hall']);
+    if (onFloor) {
+      run(halfGap + 0.02, halfGap + 3.6);
+      P.push(['box', [0.62, 2.2, 0.6], [-halfGap - 0.33, 1.1, 0.3], 'front']); // a tall pantry beside the gap
+      P.push(['box', [0.012, 0.5, 0.02], [-halfGap - 0.08, 1.1, 0.61], 'metal']);
+      P.push(['hall', [1.0, 2.1, 3.0], [-halfGap - 1.4, 1.05, -1.5], 'hall']);
+    } else {
+      run(-3.6, 3.0);
+      P.push(['hall', [1.0, 2.1, 3.0], [3.75, 1.05, -1.5], 'hall']);
+    }
     // two pendants over the far end of the run: small warm practicals that fall to soft points of light
-    for (const x of [2.1, 2.9]) P.push(['lamp', [0.05, 0.75], [x, 2.0, 0.75], 'bulb']);
+    for (const x of [2.1, 2.9]) P.push(['lamp', [0.05, 0.75], [beside(x), 2.0, 0.75], 'bulb']);
     // ordinary things at their real sizes, away from the thing itself: they tell the eye how big the room is
     const items = [
       ['cyl', [0.07, 0.24], 0.85, 0.22, 'prop'], // canisters
@@ -560,15 +856,16 @@ async function build() {
       ['cyl', [0.042, 0.095], 2.6, 0.42, 'prop2'], // a mug
     ];
     for (const [kind, size, x, z, c] of items) {
-      if (Math.abs(x) < halfGap + 0.15) continue;
-      P.push([kind, size, [x, WORK + size[1] / 2, z], c]);
+      if (!onFloor && Math.abs(x) < halfGap + 0.15) continue;
+      P.push([kind, size, [beside(x), WORK + size[1] / 2, z], c]);
     }
-    const sx = -2.2; // the sink: a steel basin rim in the worktop, a tap behind it
+    const sx = onFloor ? halfGap + 3.05 : -2.2; // the sink: a steel basin rim in the worktop, a tap behind it
     P.push(['box', [0.62, 0.006, 0.44], [sx, WORK + 0.003, 0.32], 'sink']);
     P.push(['box', [0.54, 0.004, 0.36], [sx, WORK + 0.005, 0.32], 'carcass']);
     P.push(['cyl', [0.014, 0.3], [sx, WORK + 0.15, 0.07], 'metal']);
     P.push(['box', [0.024, 0.024, 0.2], [sx, WORK + 0.29, 0.16], 'metal']);
-    if (halfGap + 0.15 < 1.3) P.push(['box', [0.15, 0.085, 0.012], [1.3, WORK + 0.2, 0.016], 'socket']); // a socket
+    if (onFloor) P.push(['box', [0.15, 0.085, 0.012], [halfGap + 0.45, WORK + 0.2, 0.016], 'socket']);
+    else if (halfGap + 0.15 < 1.3) P.push(['box', [0.15, 0.085, 0.012], [1.3, WORK + 0.2, 0.016], 'socket']); // a socket
     return P;
   }
   /** Build the kitchen into a place round the things that stand in it (Box3s in the stage's units). */
@@ -582,7 +879,8 @@ async function build() {
       halfW = Math.max(halfW, Math.abs(b.min.x), Math.abs(b.max.x));
     }
     const wallZ = minZ - 0.05 * K;
-    const at = (x, y, z) => V(x * K, (y - WORK) * K, wallZ + z * K);
+    const stand = place.onFloor ? 0 : WORK; // the height in the room of the surface things stand on
+    const at = (x, y, z) => V(x * K, (y - stand) * K, wallZ + z * K);
     const sz = (a) => a.map((v) => v * K);
     const lamp = (colour, power, reach) => new THREE.PointLight(colour, power * K * K, reach * K, 2);
     const mat = {};
@@ -596,7 +894,7 @@ async function build() {
               color: col(C[key]),
               roughness: { top: 0.6, tile: 0.5, front: 0.55, prop: 0.45 }[key] ?? 0.8,
             }));
-    const pieces = kitchenPieces(halfW / K + 0.02);
+    const pieces = kitchenPieces(halfW / K + 0.02, place.onFloor);
     let hall = null;
     for (const [kind, size, c, key] of pieces) {
       let m;
@@ -640,14 +938,47 @@ async function build() {
         grp.add(l);
         place.lamps.push(l);
         continue;
-      } else m = new THREE.Mesh(new THREE.BoxGeometry(...sz(size)), M(key));
+      } else {
+        // edges softly rounded: a knife edge catches no light and reads as computer graphics
+        const b = sz(size);
+        m = new THREE.Mesh(new RoundedBoxGeometry(...b, 2, Math.min(0.004 * K, Math.min(...b) * 0.45)), M(key));
+      }
       m.position.copy(at(...c));
       m.castShadow = kind !== 'strip' && kind !== 'lamp';
       m.receiveShadow = true;
       grp.add(m);
     }
+    if (place.onFloor) {
+      // the other side of the same kitchen, facing back: what stands behind the thing when it is seen from behind
+      const depth = 3.4;
+      for (const [kind, size, c, key] of kitchenPieces(0.3)) {
+        if (kind === 'hall' || kind === 'lamp') continue;
+        const b = sz(size);
+        const m = new THREE.Mesh(
+          kind === 'cyl'
+            ? new THREE.CylinderGeometry(b[0], b[0], b[1], 32)
+            : new RoundedBoxGeometry(...b, 2, Math.min(0.004 * K, Math.min(...b) * 0.45)),
+          kind === 'strip'
+            ? new THREE.MeshStandardMaterial({
+                color: '#000000',
+                emissive: KITCHEN.strip.colour,
+                emissiveIntensity: 2.5,
+              })
+            : M(key)
+        );
+        m.position.copy(at(-c[0], c[1], depth - c[2]));
+        m.receiveShadow = true;
+        m.userData.far = true;
+        grp.add(m);
+      }
+      const far = new THREE.Mesh(new THREE.PlaneGeometry(14 * K, 3.6 * K), M('wall'));
+      far.position.copy(at(0, 1.8, depth));
+      far.rotation.y = Math.PI;
+      far.userData.far = true;
+      grp.add(far);
+    }
     // the wall, with the doorway cut out of it
-    const wallH = 2.7,
+    const wallH = 7, // past the top of an upright frame, so no black void above the cupboards
       wallMat = M('wall');
     const left = new THREE.Mesh(new THREE.PlaneGeometry(12 * K, wallH * K), wallMat);
     left.position.copy(at(hall.x - hall.w / 2 - 6, wallH / 2, 0));
@@ -655,21 +986,41 @@ async function build() {
     right.position.copy(at(hall.x + hall.w / 2 + 3, wallH / 2, 0));
     const lintel = new THREE.Mesh(new THREE.PlaneGeometry(hall.w * K, (wallH - hall.h) * K), wallMat);
     lintel.position.copy(at(hall.x, hall.h + (wallH - hall.h) / 2, 0));
-    for (const x of [left, right, lintel]) {
+    // the room's two ends, for a camera that looks along the run
+    const ends = [-1, 1].map((side) => {
+      const end = new THREE.Mesh(new THREE.PlaneGeometry(20 * K, wallH * K), wallMat);
+      end.position.copy(at(side * (halfW / K + (side < 0 ? 3.2 : 5)), wallH / 2, 4));
+      end.rotation.y = -side * (Math.PI / 2);
+      end.userData.end = true; // seen from the front and from behind
+      return end;
+    });
+    for (const x of [left, right, lintel, ...ends]) {
       x.receiveShadow = true;
       grp.add(x);
     }
     // a sealed floor: dark; a soft reflection grounds what stands on it, but it takes little of the studio light
-    const floorMat = M('floor').clone();
-    floorMat.roughness = 0.6;
+    const floorMat = new THREE.MeshPhysicalMaterial({ color: M('floor').color, specularIntensity: 0.12 });
+    floorMat.roughness = 0.75;
     floorMat.envMapIntensity = 0.08;
     M('top').envMapIntensity = 0.06; // the worktop too: a glossy top mirrored the studio, not this dark room
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(16 * K, 12 * K), floorMat);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(16 * K, 20 * K), floorMat);
+    // stone, at its real size: a wood scan stretched to floor size gave grain as wide as a hand
+    if (BENCH_MAPS.concrete?.color) scanned(floorMat, BENCH_MAPS.concrete, 16 / 1.4, 20 / 1.4, [0.09, 0.09, 0.1]);
+    else boards(floorMat, 16 / 0.6, 20 / 0.6, 0.42);
+    scanned(M('top'), BENCH_MAPS.marble, 4, 0.7, [0.2, 0.2, 0.22]);
     fl.rotation.x = -Math.PI / 2;
-    fl.position.copy(at(0, -0.001, 6));
+    fl.position.copy(at(0, -0.001, 2));
     fl.receiveShadow = true;
     grp.add(fl);
     place.floor = fl;
+  }
+
+  /** Solid or see-through is built into a material's program when it is first drawn: without a rebuild, a piece that
+   *  an earlier scene drew solid stays solid whatever its opacity. */
+  function seeThrough(m, on) {
+    if (m.transparent === on) return;
+    m.transparent = on;
+    m.needsUpdate = true;
   }
 
   /** The room never stands between the lens and the thing (sets.js room.clear): each piece but the floor fades as the
@@ -679,7 +1030,7 @@ async function build() {
     place.group.updateMatrixWorld(true);
     const pieces = [];
     place.group.traverse((o) => {
-      if (!o.isMesh || o === place.floor) return;
+      if (!o.isMesh || o === place.floor || o.userData.room || o.userData.under) return;
       o.material = o.material.clone();
       pieces.push({ o, box: new THREE.Box3().setFromObject(o), base: o.material.opacity, tr: o.material.transparent });
     });
@@ -688,9 +1039,17 @@ async function build() {
       hit = V(),
       ray = new THREE.Ray();
     place.clear = (eye, aims) => {
+      // seen from behind, the run the thing stands in would hide it: the other side of the room shows instead
+      const behind = place.onFloor && eye.z < aims[0].z;
       for (const pc of pieces) {
+        if (place.onFloor && !pc.o.userData.end && Boolean(pc.o.userData.far) !== behind) {
+          pc.o.visible = false;
+          continue;
+        }
         let d = Number.POSITIVE_INFINITY;
-        for (const aim of aims) {
+        // what the thing stands on is under it, never in front of it: it stays whole however small the thing is
+        const under = pc.box.max.y < 0.004 * K && eye.y > pc.box.max.y;
+        for (const aim of under ? [] : aims) {
           // crossed exactly (a thin wall between two samples is still crossed), else the nearest the line comes
           ray.origin.copy(eye);
           ray.direction.copy(aim).sub(eye);
@@ -704,7 +1063,7 @@ async function build() {
         }
         const a = d >= margin ? 1 : d <= 0 ? 0 : d / margin;
         const m = pc.o.material;
-        m.transparent = pc.tr || a < 1;
+        seeThrough(m, pc.tr || a < 1);
         m.opacity = pc.base * a;
         m.depthWrite = a >= 1;
         pc.o.visible = a > 0.01;
@@ -716,11 +1075,18 @@ async function build() {
    *  tight dark line right at its base. o, half: the footprint's centre and half-size (x, z); round: a disc of
    *  radius half.x instead of a box; y: the surface it stands on. */
   function contact(y, o, half, round, height) {
-    const reach = Math.max(0.06 * K, Math.min(0.45 * K, height * 0.14));
+    // short, and never wider than the thing is: a wide dark skirt reads as a hole the thing floats over
+    const foot = Math.min(half.x, half.y);
+    const reach = Math.min(foot * 0.35, Math.max(0.02 * K, Math.min(0.3 * K, height * 0.07)));
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(half.x * 2 + reach * 4, half.y * 2 + reach * 4),
       new THREE.ShaderMaterial({
-        uniforms: { o: { value: o }, h: { value: half }, r: { value: reach }, tl: { value: 0.02 * K } },
+        uniforms: {
+          o: { value: o },
+          h: { value: half },
+          r: { value: reach },
+          tl: { value: Math.min(0.02 * K, foot * 0.1) },
+        },
         defines: round ? { ROUND: 1 } : {},
         transparent: true,
         depthWrite: false,
@@ -735,11 +1101,11 @@ async function build() {
           #endif
             float tight = 1.0 - smoothstep(0.0, tl, sd);
             float pad = 1.0 - smoothstep(-r * 0.3, r, sd);
-            gl_FragColor = vec4(0.0, 0.0, 0.0, max(tight * 0.72, pad * pad * 0.5)); }`,
+            gl_FragColor = vec4(0.0, 0.0, 0.0, max(tight * 0.6, pad * pad * 0.35)); }`,
       })
     );
     m.rotation.x = -Math.PI / 2;
-    m.position.set(o.x, y + 0.004, o.y);
+    m.position.set(o.x, y + Math.min(0.004, foot * 0.01), o.y);
     m.renderOrder = -1;
     m.visible = false;
     scene.add(m);
@@ -753,7 +1119,7 @@ async function build() {
     const out = [],
       b = new THREE.Box3();
     group.traverse((o) => {
-      if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry || o.userData.model) return; // a model's foot has its own shape
       const mt = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!mt || mt.isShaderMaterial || mt.opacity < 1) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -798,6 +1164,8 @@ async function build() {
   // ---------- the camera rig: sizes and moves as a crew would use them ----------
   const SIZE = { wide: 1.12, medium: 0.92, close: 0.6, insert: 0.42 };
   // In a real room the place is part of the story: a wide shows the room round the thing, as Brain Sized opens.
+  // a tall thing is framed by its own height and width, so a fridge fills an upright frame
+  const TALL_SIZE = { wide: 1.12, medium: 0.95, close: 0.6, insert: 0.42 };
   const ROOM_SIZE = { wide: 2.0, medium: 1.35, close: 0.72, insert: 0.45 };
   const PACE = { quick: [0.7, 1.15], normal: [0.85, 1], slow: [1, 0.75], calm: [0.6, 0.6] };
   const sph = (az, el) =>
@@ -814,9 +1182,9 @@ async function build() {
       tight && part
         ? Math.max(
             fit(part.radius) * (size === 'insert' ? 1.25 : 1.7),
-            fit(F.radius) * (size === 'insert' ? 0.34 : 0.48)
+            fit(F.radius) * (F.fit ? 0.12 : (size === 'insert' ? 0.34 : 0.48) * (inRoom ? 0.55 : 1))
           )
-        : fit(F.radius) * (inRoom ? ROOM_SIZE : SIZE)[size];
+        : (F.fit || fit(F.radius)) * (F.fit ? TALL_SIZE : inRoom ? ROOM_SIZE : SIZE)[size];
     dist *= Number(vw.dist) > 0 ? clamp(Number(vw.dist), 0.4, 2.5) : 1;
     const dur = s.dur;
     const [share, far] = PACE[vw.pace] || PACE.normal;
@@ -828,9 +1196,13 @@ async function build() {
     const dir = az0 < 0 ? 1 : -1; // turn toward the front, never away past the side
     const move = vw.move || 'arc';
     const curve = s.at < 0.05 ? ramp : glide;
-    const R = F.radius;
+    // how far a move travels: on a close-up, by what is in the frame and not by the size of the whole thing
+    const R = tight && part ? Math.min(F.radius, dist * 0.3) : F.radius;
     return {
       target,
+      landAt,
+      az: az0,
+      el: el0,
       cam(lt) {
         const p = curve(lt / landAt),
           after = Math.max(0, lt - landAt);
@@ -892,6 +1264,117 @@ async function build() {
       },
     };
   }
+
+  /** Can the lens see what the shot is about? A plan names an angle without seeing the thing, so an open door or a
+   *  wall can stand in front of the part it names. Rays run from the lens to points of the part, at the moment the
+   *  camera lands and later on; when most are stopped, the nearest angle that sees it is taken instead, and when
+   *  none does (the part is closed in), what stands in front of it turns to clear glass for this shot. */
+  function seeTarget(shot) {
+    const s = shot.s,
+      part = shot.frame?.byId?.[s.view?.target];
+    if (!part || !shot.rigged) return;
+    const own = new Set();
+    part.it.holder.traverse((o) => own.add(o));
+    const caster = new THREE.Raycaster(),
+      eyeY = REAL ? shot.place?.eyeY : null;
+    const solid = (o) => {
+      for (let x = o; x; x = x.parent) if (x !== shot.group && x !== shot.place?.group && !x.visible) return false;
+      return [].concat(o.material).some((m) => m && m.opacity > 0.5 && !m.isShaderMaterial);
+    };
+    const things = [];
+    shot.group.traverse((o) => {
+      if (o.isMesh && !o.isInstancedMesh && !own.has(o)) things.push(o);
+    });
+    const room = [];
+    shot.place?.group.traverse((o) => {
+      if (o.isMesh && o !== shot.place.floor && !o.userData.room) room.push(o);
+    });
+    const lands = shot.rigged.landAt,
+      times = [lands, lerp(lands, s.dur, 0.8)];
+    const score = (r) => {
+      let open = 0,
+        all = 0;
+      const stops = new Map();
+      for (const lt of times) {
+        shot.update(lt, s.at + lt, s.dur);
+        shot.group.scale.setScalar(1);
+        shot.group.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(part.it.holder),
+          c = box.getCenter(V()),
+          half = box.getSize(V()).multiplyScalar(0.4);
+        const cam = r.cam(lt);
+        let eye = V(...cam.pos);
+        if (eyeY != null) eye = toEye(eye, V(...cam.look), eyeY);
+        shot.place?.clear?.(eye, [V(...cam.look), shot.frame.centre]);
+        const seen = [...things, ...room].filter(solid);
+        for (const q of [
+          [0, 0, 0],
+          [1, 1, 1],
+          [-1, 1, 1],
+          [1, -1, 1],
+          [-1, -1, 1],
+          [1, 1, -1],
+          [-1, 1, -1],
+        ]) {
+          const p = c.clone().add(V(q[0] * half.x, q[1] * half.y, q[2] * half.z));
+          const way = p.clone().sub(eye),
+            len = way.length();
+          way.normalize();
+          caster.near = 0;
+          caster.far = Math.max(0.01, len - 0.02);
+          // both ways: from inside a wall, only the ray that comes back meets its outer face
+          caster.set(eye, way);
+          let hit = caster.intersectObjects(seen, false)[0];
+          if (!hit) {
+            caster.near = 0.02;
+            caster.far = len;
+            caster.set(p, way.negate());
+            hit = caster.intersectObjects(seen, false)[0];
+          }
+          all++;
+          if (hit) stops.set(hit.object, (stops.get(hit.object) || 0) + 1);
+          else open++;
+        }
+      }
+      return { open: open / all, stops };
+    };
+    const NEED = 0.6;
+    const asked = score(shot.rigged);
+    if (asked.open >= NEED) return;
+    let best = { r: shot.rigged, open: asked.open };
+    const angles = [];
+    for (let da = 0; da <= 180; da += 15)
+      for (const sg of da && da < 180 ? [1, -1] : [1])
+        for (const de of [0, -10, 12, 25]) angles.push([sg * da, de, da + Math.abs(de) * 1.5]);
+    angles.sort((a, b) => a[2] - b[2]);
+    for (const [da, de] of angles) {
+      const view = { ...s.view, az: shot.rigged.az + da, el: clamp(shot.rigged.el + de, 0, 60) };
+      const r = rig({ ...s, view }, shot.frame, 1, REAL && Boolean(shot.place));
+      const { open } = score(r);
+      if (open > best.open + 0.01) best = { r, open };
+      if (open >= NEED) break;
+    }
+    if (best.open >= NEED) {
+      shot.rigged = best.r;
+      return;
+    }
+    // closed in from every side: keep the angle that was asked for and look through what is in the way
+    for (let k = 0; k < 4; k++) {
+      const now = score(shot.rigged);
+      if (now.open >= NEED || !now.stops.size) break;
+      let any = false;
+      for (const it of shot.items || [])
+        if (it.p.id !== s.view.target && !it.clear && [...now.stops.keys()].some((o) => within(o, it.holder))) {
+          it.clear = true;
+          any = true;
+        }
+      if (!any) break;
+    }
+  }
+  const within = (o, root) => {
+    for (let x = o; x; x = x.parent) if (x === root) return true;
+    return false;
+  };
 
   // ---------- subjects ----------
   const BUILD = {
@@ -1248,14 +1731,217 @@ async function build() {
         return geo;
       }
       case 'tube':
-        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.points.map((q) => V(...q))), 80, a, 12);
+        if (p.bend) {
+          // a bent pipe: straight runs with round corners
+          const pts = p.points.map((q) => V(...q)),
+            path = new THREE.CurvePath();
+          let from = pts[0];
+          for (let k = 1; k < pts.length; k++) {
+            const next = pts[k + 1],
+              cut = next ? Math.min(p.bend, pts[k].distanceTo(pts[k - 1]) * 0.49, pts[k].distanceTo(next) * 0.49) : 0;
+            const into = pts[k].clone().lerp(pts[k - 1], cut / Math.max(1e-6, pts[k].distanceTo(pts[k - 1])));
+            path.add(new THREE.LineCurve3(from, into));
+            if (!next) break;
+            from = pts[k].clone().lerp(next, cut / Math.max(1e-6, pts[k].distanceTo(next)));
+            path.add(new THREE.QuadraticBezierCurve3(into, pts[k], from));
+          }
+          return new THREE.TubeGeometry(path, Math.min(900, pts.length * 30), a, 12);
+        }
+        return new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(
+            p.points.map((q) => V(...q)),
+            false,
+            'centripetal'
+          ),
+          Math.max(80, p.points.length * 24),
+          a,
+          14
+        );
+      case 'lathe':
+        return new THREE.LatheGeometry(
+          p.points.map((q) => new THREE.Vector2(...q)),
+          96
+        );
+      case 'plate': {
+        const outline = new THREE.Shape(p.points.map((q) => new THREE.Vector2(...q)));
+        for (const [x, y, r] of p.holes || []) {
+          const hole = new THREE.Path();
+          hole.absarc(x, y, Math.abs(r), 0, Math.PI * 2, true);
+          outline.holes.push(hole);
+        }
+        const edge = Math.min(a * 0.2, 0.012);
+        const geo = new THREE.ExtrudeGeometry(outline, {
+          depth: Math.max(0.001, a - 2 * edge),
+          bevelEnabled: true,
+          bevelThickness: edge,
+          bevelSize: edge,
+          bevelOffset: -edge,
+          bevelSegments: 2,
+          curveSegments: 32,
+        });
+        return geo.translate(0, 0, -a / 2 + edge);
+      }
+      case 'coil': {
+        // wire wound round an upright core: [radius, height, wire radius]
+        const n = Math.ceil(p.turns * 18);
+        const pts = Array.from({ length: n + 1 }, (_, k) => {
+          const u = k / n,
+            w = u * p.turns * Math.PI * 2;
+          return V(Math.cos(w) * a, (u - 0.5) * b, Math.sin(w) * a);
+        });
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, Math.min(c, a * 0.5), 10);
+      }
+      case 'gear': {
+        // [radius, thickness], lying flat like a disc
+        const outline = new THREE.Shape(),
+          deep = Math.min(a * 0.16, (Math.PI * a) / p.teeth);
+        for (let k = 0; k < p.teeth; k++)
+          [
+            [0, a - deep],
+            [0.28, a - deep],
+            [0.4, a],
+            [0.62, a],
+            [0.74, a - deep],
+          ].forEach(([u, r], j) => {
+            const w = ((k + u) / p.teeth) * Math.PI * 2;
+            outline[k || j ? 'lineTo' : 'moveTo'](Math.cos(w) * r, Math.sin(w) * r);
+          });
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, a * 0.12, 0, Math.PI * 2, true);
+        outline.holes.push(hole);
+        const edge = Math.min(b * 0.12, 0.008);
+        return new THREE.ExtrudeGeometry(outline, {
+          depth: Math.max(0.001, b - 2 * edge),
+          bevelThickness: edge,
+          bevelSize: edge,
+          bevelOffset: -edge,
+          bevelSegments: 2,
+          curveSegments: 24,
+        })
+          .translate(0, 0, -b / 2 + edge)
+          .rotateX(Math.PI / 2);
+      }
+      case 'screw': {
+        // a domed head seen from the front (+z) with a cross cut: [radius]
+        const head = new THREE.LatheGeometry(
+          [
+            [0, 0.42],
+            [0.3, 0.4],
+            [0.62, 0.32],
+            [0.88, 0.16],
+            [1, 0],
+            [1, -0.2],
+          ].map(([r, y]) => new THREE.Vector2(r * a, y * a)),
+          32
+        );
+        return head.rotateX(Math.PI / 2);
+      }
+      case 'print':
+        return new THREE.PlaneGeometry(a, b);
       default:
         // the realistic look rounds every box a little: a real case, door or panel has no knife edges
         return REAL ? new RoundedBoxGeometry(a, b, c, 2, Math.min(a, b, c) * 0.3) : new THREE.BoxGeometry(a, b, c);
     }
   }
+  // Words printed on a thing (a brand plate, a part number, a dial's marks): ink on nothing, lit like the rest.
+  function printMaterial(p) {
+    const k = document.createElement('canvas'),
+      x = k.getContext('2d'),
+      ratio = clamp(p.size[0] / p.size[1], 0.2, 12);
+    k.height = 128;
+    k.width = Math.round(128 * ratio);
+    let px = 104;
+    const font = () => {
+      x.font = `600 ${px}px "Segoe UI", "Helvetica Neue", Arial, sans-serif`;
+    };
+    font();
+    while (px > 12 && x.measureText(p.text).width > k.width * 0.94) {
+      px -= 4;
+      font();
+    }
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = '#ffffff';
+    x.fillText(p.text, k.width / 2, 68);
+    const map = new THREE.CanvasTexture(k);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    return new THREE.MeshStandardMaterial({
+      map,
+      color: col(p.color || '#2a2d33'),
+      transparent: true,
+      roughness: 0.6,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+  }
+  // Materials named for what a thing is made of: its own shine, its own grain, its own handling marks.
+  const surface = (o, layers) =>
+    REAL
+      ? layered(new THREE.MeshPhysicalMaterial(o), { scale: 0.5, ...layers })
+      : new THREE.MeshStandardMaterial({
+          flatShading: FLAT,
+          color: o.color,
+          roughness: o.roughness,
+          metalness: (o.metalness ?? 0) * 0.35, // the drawn looks have no room for a full metal to mirror: it went black
+        });
+  const MADE_OF = {
+    steel: (c) =>
+      surface(
+        { color: col(c || '#b9bcc0'), metalness: 1, roughness: 0.34 },
+        { color: 0.03, rough: 0.4, bump: 0.05, fine: 0.9, cavity: 0.2, stretch: [1, 26, 26] }
+      ),
+    chrome: (c) =>
+      surface(
+        { color: col(c || '#d6d8db'), metalness: 1, roughness: 0.09 },
+        { color: 0.01, rough: 0.5, bump: 0.01, cavity: 0.15 }
+      ),
+    copper: (c) =>
+      surface(
+        { color: col(c || '#b87455'), metalness: 1, roughness: 0.27 },
+        { color: 0.12, rough: 0.45, bump: 0.05, cavity: 0.4 }
+      ),
+    brass: (c) =>
+      surface(
+        { color: col(c || '#c9a04e'), metalness: 1, roughness: 0.25 },
+        { color: 0.08, rough: 0.4, bump: 0.04, cavity: 0.35 }
+      ),
+    cast: (c) =>
+      surface(
+        { color: col(c || '#7d8186'), metalness: 0.85, roughness: 0.6 },
+        { scale: 0.12, color: 0.1, rough: 0.25, bump: 0.55, fine: 1, cavity: 0.5 }
+      ),
+    rubber: (c) =>
+      surface(
+        { color: col(c || '#1b1c1e'), roughness: 0.78, sheen: 0.4, sheenRoughness: 0.6 },
+        { scale: 0.2, color: 0.12, rough: 0.12, bump: 0.3, fine: 0.8, cavity: 0.35 }
+      ),
+    plastic: (c) =>
+      surface(
+        { color: col(c || '#d8d9d6'), roughness: 0.46, clearcoat: 0.15, clearcoatRoughness: 0.5 },
+        { scale: 0.09, color: 0.03, rough: 0.2, bump: 0.16, fine: 1, cavity: 0.3 }
+      ),
+    enamel: (c) =>
+      surface(
+        { color: col(c || '#eceae4'), roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.14 },
+        { color: 0.025, rough: 0.25, bump: 0.05, fine: 0.4, cavity: 0.3 }
+      ),
+    board: (c) =>
+      surface(
+        { color: col(c || '#14532f'), roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.25 },
+        { scale: 0.1, color: 0.16, rough: 0.3, bump: 0.1, fine: 1, cavity: 0.3 }
+      ),
+    wood: (c) =>
+      surface(
+        { color: col(c || '#7a4f30'), roughness: 0.55, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+        { scale: 0.7, color: 0.42, rough: 0.25, bump: 0.12, fine: 1, cavity: 0.2, stretch: [1, 14, 14] }
+      ),
+  };
   function partMaterial(p) {
     const c = p.color;
+    if (p.shape === 'print') return printMaterial(p);
+    if (MADE_OF[p.mat]) return MADE_OF[p.mat](c);
     switch (p.mat) {
       case 'metal':
         return mats.metal(c || '#b8bdc5', { roughness: 0.38 });
@@ -1328,22 +2014,109 @@ async function build() {
     return grp;
   }
 
+  const CLEAR = 0.14; // how much of a case is left when it is looked through
+
+  // ---------- a real 3D model from the library (Studio-Core models.js): one piece of it, or all of it ----------
+  function modelMesh(p) {
+    const root = MODELS[p.model];
+    const node = p.piece ? root.getObjectByName(p.piece) : root;
+    const grp = new THREE.Group();
+    const own = [];
+    const piece = (node || root).clone(true);
+    piece.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.model = true;
+      shadow(o);
+      const list = [].concat(o.material).map((m) => {
+        const c = m.clone();
+        c.userData = { solid: c.opacity, rest: c.emissive?.clone(), power: c.emissiveIntensity ?? 0 };
+        if (c.transparent || c.opacity < 1) {
+          c.transparent = true;
+          c.depthWrite = false;
+          o.castShadow = false; // a glass shelf does not black out what is under it
+        }
+        own.push(c);
+        return c;
+      });
+      o.material = list.length === 1 ? list[0] : list;
+    });
+    grp.add(piece);
+    grp.scale.setScalar(K * p.scale);
+    grp.userData.mats = own;
+    return grp;
+  }
+
   function buildObject(s, _i) {
     const g = new THREE.Group(),
       byId = {},
       items = [];
     for (const p of s.parts || []) {
+      if (p.shape === 'model') {
+        if (!MODELS[p.model]) continue;
+        const mesh = modelMesh(p),
+          holder = new THREE.Group();
+        holder.add(mesh);
+        holder.position.set(...p.at);
+        holder.rotation.set(p.rot[0] * DEG, p.rot[1] * DEG, p.rot[2] * DEG);
+        g.add(holder);
+        items.push({
+          p,
+          holder,
+          mesh,
+          mat: mesh.userData.mats[0],
+          mats: mesh.userData.mats,
+          home: V(...p.at),
+          rest: holder.quaternion.clone(),
+        });
+        continue;
+      }
       const mat = partMaterial(p);
       if (p.hide != null) {
         mat.transparent = true;
       }
+      if (p.shape === 'lathe') mat.side = THREE.DoubleSide;
       const mesh = p.shape === 'shell' ? shellMesh(p, mat) : shadow(new THREE.Mesh(partGeometry(p), mat));
+      if (p.shape === 'print') mesh.castShadow = false;
+      if (p.shape === 'screw') {
+        const cut = new THREE.MeshStandardMaterial({ color: '#08090a', roughness: 0.9 });
+        for (const w of [0, Math.PI / 2]) {
+          const slot = new THREE.Mesh(new THREE.BoxGeometry(p.size[0] * 1.05, p.size[0] * 0.2, p.size[0] * 0.2), cut);
+          slot.position.z = p.size[0] * 0.36;
+          slot.rotation.z = w + 0.35;
+          mesh.add(slot);
+        }
+      }
       const holder = new THREE.Group();
       holder.add(mesh);
+      if (p.repeat) {
+        const { n, n2, step, step2, ring } = p.repeat;
+        for (let k = 0; k < n * n2; k++) {
+          const one = k ? mesh.clone() : mesh,
+            i = k % n,
+            j = Math.floor(k / n);
+          if (ring) {
+            const w = (i / n) * Math.PI * 2;
+            one.position.set(Math.cos(w) * ring, 0, Math.sin(w) * ring);
+            one.rotation.y = -w;
+          } else one.position.set(step[0] * i, step[1] * i, step[2] * i);
+          one.position.add(V(step2[0] * j, step2[1] * j, step2[2] * j));
+          if (k) holder.add(one);
+        }
+      }
       holder.position.set(...p.at);
       holder.rotation.set(p.rot[0] * DEG, p.rot[1] * DEG, p.rot[2] * DEG);
       g.add(holder);
-      items.push({ p, holder, mesh, mat, home: V(...p.at) });
+      items.push({ p, holder, mesh, mat, home: V(...p.at), rest: holder.quaternion.clone() });
+    }
+    // A part fixed on another one hangs on it, where it stands: a door takes its handle and its seal with it.
+    g.updateMatrixWorld(true);
+    for (const it of items) {
+      const base = it.p.on && items.find((x) => x.p.id === it.p.on);
+      if (!base) continue;
+      base.holder.attach(it.holder);
+      it.home.copy(it.holder.position);
+      it.rest.copy(it.holder.quaternion);
+      it.hung = true;
     }
     g.updateMatrixWorld(true);
     const box = new THREE.Box3();
@@ -1355,7 +2128,19 @@ async function build() {
     }
     const size = box.getSize(V());
     const centre = box.getCenter(V());
-    const radius = Math.max(0.5, Math.max(size.x, size.y, size.z * 0.8) * 0.55);
+    const radius = Math.max(items.some((it) => it.mats) ? 0.1 : 0.5, Math.max(size.x, size.y, size.z * 0.8) * 0.55);
+    const tall =
+      REAL && size.y > size.x * 1.25
+        ? Math.max((Math.hypot(size.x, size.z) * 0.46) / (tanH * boxW * 0.9), size.y / 2 / (tanV * boxH * 0.9)) +
+          size.z / 2
+        : 0;
+    // The case of a thing holds the rest of it. When it "hides" to show the inside it turns to clear glass and stays:
+    // taken away whole, its parts hung in the air and nobody could tell what they belonged to.
+    for (const it of items) {
+      const b = new THREE.Box3().setFromObject(it.holder).expandByScalar(0.02);
+      const held = items.filter((x) => x !== it && x.p.hide == null && !x.hung && b.containsPoint(byId[x.p.id].centre));
+      it.cover = it.p.hide != null && held.length >= 2;
+    }
     // Dots that run along what flows: a current, a wave bouncing between walls, heat leaving.
     const flows = (s.flows || []).map((f, k) => {
       const curve = new THREE.CatmullRomCurve3(
@@ -1387,6 +2172,8 @@ async function build() {
       return { f, curve, inst, line, len: curve.getLength(), seed: k };
     });
     const m4 = new THREE.Matrix4(),
+      swing = new THREE.Quaternion(),
+      euler = new THREE.Euler(),
       tmp = V(),
       tan = V(),
       nrm = V();
@@ -1403,10 +2190,37 @@ async function build() {
       return [c.x, b.max.y - (b.max.y - c.y) * 0.35, c.z + (b.max.z - c.z) * 0.6];
     };
     const labelled = items.filter((it) => it.p.label);
+    /** How much of a part is there, 0 to 1: its material thins, and a thin part throws no shadow. */
+    const thin = (it, q) => {
+      const p = it.p;
+      if (it.mats)
+        for (const m of it.mats) {
+          seeThrough(m, m.userData.solid < 1 || q < 0.98);
+          m.opacity = m.userData.solid * q;
+          m.depthWrite = m.userData.solid === 1 && q > 0.98;
+        }
+      else {
+        seeThrough(it.mat, true);
+        it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
+        it.mat.depthWrite = q > 0.98;
+      }
+      const ln = it.mesh.userData.liner;
+      if (ln) {
+        seeThrough(ln, true);
+        ln.opacity = q;
+        ln.depthWrite = q > 0.98;
+      }
+      it.holder.traverse((o) => {
+        if (!o.isMesh) return;
+        o.userData.casts ??= o.castShadow;
+        o.castShadow = o.userData.casts && q > 0.5;
+      });
+    };
     return {
       group: g,
+      items,
       aperture: 0.012,
-      frame: { centre, radius, byId },
+      frame: { centre, radius, byId, fit: tall },
       update(lt, t) {
         g.scale.setScalar(0.96 + 0.04 * land(lt / 0.7));
         for (const it of items) {
@@ -1422,28 +2236,43 @@ async function build() {
             const q = inOut((t - (p.move.at ?? s.at + 0.6)) / 0.9);
             pos.lerp(V(...p.move.to), q);
           }
+          // swing about a hinge: a door, a lid, a hand on a dial
+          if (p.turn) {
+            const q = inOut((t - (p.turn.at ?? s.at + 0.6)) / 1.1);
+            swing.setFromEuler(euler.set(p.turn.to[0] * DEG * q, p.turn.to[1] * DEG * q, p.turn.to[2] * DEG * q));
+            if (!it.hung)
+              pos
+                .sub(tmp.set(...p.turn.pivot))
+                .applyQuaternion(swing)
+                .add(tmp);
+            it.holder.quaternion.copy(swing).multiply(it.rest);
+          }
           it.holder.position.copy(pos);
           if (p.spin) it.holder.rotation.y = p.rot[1] * DEG + p.spin * DEG * Math.max(0, t - s.at);
           // leave: the case comes off (a cutaway) and the inside shows
           if (p.hide != null) {
-            const q = 1 - ease((t - p.hide) / 0.5);
-            it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
+            const q = lerp(1, it.cover ? CLEAR : 0, ease((t - p.hide) / 0.5));
             it.holder.visible = it.holder.visible && q > 0.01;
-            it.mat.depthWrite = q > 0.98;
-            const ln = it.mesh.userData.liner;
-            if (ln) {
-              ln.transparent = true;
-              ln.opacity = q;
-              ln.depthWrite = q > 0.98;
-            }
-          }
+            thin(it, it.clear ? Math.min(q, CLEAR) : q);
+          } else if (it.clear) thin(it, CLEAR);
           // light up: the part that does the work glows from its cue and keeps breathing
-          if (p.glow != null && it.mat.emissive) {
+          if (p.glow != null && it.mats) {
+            const q = ease((t - p.glow) / 0.4);
+            for (const m of it.mats) {
+              if (!m.emissive) continue;
+              m.emissive.copy(m.userData.rest).lerp(col(p.color || T.accent), q);
+              m.emissiveIntensity = lerp(
+                m.userData.power,
+                (REAL ? 0.14 : 0.35) * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5)),
+                q
+              );
+            }
+          } else if (p.glow != null && it.mat.emissive) {
             const q = ease((t - p.glow) / 0.4);
             if (q > 0) {
               it.mat.emissive.copy(col(p.mat === 'glow' ? p.color || T.accent : T.accent));
               it.mat.emissiveIntensity =
-                q * (p.mat === 'glow' ? 1 : 0.55) * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5));
+                q * (p.mat === 'glow' ? 1 : REAL ? 0.16 : 0.55) * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5));
             } else it.mat.emissiveIntensity = p.mat === 'glow' ? 0.15 : p.mat === 'screen' ? 0.35 : 0;
           }
         }
@@ -1870,17 +2699,19 @@ async function build() {
       if (b.isEmpty()) continue;
       sh.box = b;
       sh.pads = contacts(sh.group);
-      if (sh.place?.kitchen) {
+      if (sh.place?.kitchen || sh.place?.bench) {
         if (!inKitchen.has(sh.place)) inKitchen.set(sh.place, []);
         inKitchen.get(sh.place).push(b);
       }
     }
     for (const p of Object.values(PLACES)) {
       if (p.kitchen) dressKitchen(p, inKitchen.get(p) || []);
+      if (p.bench) dressBench(p, inKitchen.get(p) || []);
       roomClear(p);
     }
     air.apply(scene);
   }
+  for (const sh of shots) seeTarget(sh);
   const at = (t) => shots.find((x) => t >= x.s.at && t < x.s.at + x.s.dur) || shots.at(-1);
   const up = new THREE.Vector3(),
     right = new THREE.Vector3(),
@@ -1888,9 +2719,15 @@ async function build() {
     base = new THREE.Vector3();
   const N = Math.max(1, D.samples || 12),
     fps = D.fps || 30,
-    shutter = 0.5;
+    shutter = D.shutter ?? 0.5;
   const GOLD = 2.399963;
-  const KEY_DIR = V(-4, 7, 5).normalize();
+  const KEY_DIR = V(-4, 7, 5).normalize(),
+    KEY_FRONT = KEY_DIR.clone(),
+    KEY_STUDIO = KEY_DIR.clone(),
+    KEY_CARD = V(-4.2, 5.2, 3.2).normalize();
+  const HEMI = hemi.color.clone(),
+    NIGHT = col('#b9cbe6');
+  const ENV = { tex: scene.environment, power: scene.environmentIntensity, turn: scene.environmentRotation.y };
 
   function pose(shot, t, k) {
     const lt = t - shot.s.at;
@@ -1899,7 +2736,8 @@ async function build() {
     const inPlace = Boolean(shot.place);
     floor.position.y = inPlace ? -3.4 : 0;
     if (REAL) {
-      floor.visible = !shot.place?.kitchen; // the kitchen has its own floor, at its real depth below the worktop
+      // the kitchen has its own floor, at its real depth below the worktop; behind a table is a photograph of its room
+      floor.visible = !shot.place?.kitchen && !shot.place?.bench;
       for (const x of shots) if (x.pads) for (const c of x.pads) c.pad.visible = false;
     }
     // The realistic look has no glow cards, coloured bars or dust: real light only (Studio-Core REALISM.md).
@@ -1907,7 +2745,24 @@ async function build() {
     wall.visible = !REAL && !inPlace;
     bars.visible = !REAL && !inPlace && (!shot.subject || shot.s.type === 'particles');
     dust.visible = !REAL;
-    hemi.intensity = REAL ? (inPlace ? 0.35 : 0.7) : inPlace ? 0.55 : 0.32;
+    hemi.intensity = REAL ? (inPlace ? 0.5 : 0.35) : inPlace ? 0.55 : 0.32;
+    if (REAL) {
+      // on a table: the cards light the thing and nearly nothing else does; in any other place, the studio's light
+      const bench = shot.place?.bench;
+      scene.environment = bench ? shot.place.env : ENV.tex;
+      scene.environmentIntensity = bench ? 0.62 : ENV.power;
+      sky.visible = !shot.place?.far; // the room's own photograph is what is behind a table
+      scene.environmentRotation.y = bench ? 0 : ENV.turn;
+      const kitchen = shot.place?.kitchen;
+      renderer.toneMapping = bench || kitchen ? THREE.CustomToneMapping : THREE.NeutralToneMapping;
+      // a dark room is dark by its light, never black: the cool of the night fills it, the lamps in it are warm
+      hemi.intensity = bench ? 0.06 : kitchen ? 1.15 : hemi.intensity;
+      hemi.color.copy(kitchen ? NIGHT : HEMI);
+      key.intensity = bench ? 2.1 : 2.4;
+      rim.intensity = bench ? 1.3 : kitchen ? 0.9 : 1.7;
+      dome.intensity = bench ? 0.35 : 1.5;
+      KEY_FRONT.copy(bench ? KEY_CARD : KEY_STUDIO);
+    }
     shot.update(lt, t, shot.s.dur);
     if (REAL && shot.pads) for (const c of shot.pads) c.pad.visible = shownIn(c.src, shot.group);
     moveDust(t);
@@ -1918,7 +2773,15 @@ async function build() {
     if (REAL && shot.place?.eyeY != null) base.copy(toEye(base, look, shot.place.eyeY));
     camera.position.copy(base);
     camera.lookAt(look);
+    if (shot.place?.far) shot.place.far.position.copy(base);
     if (REAL && shot.place?.clear) shot.place.clear(base, shot.frame ? [look, shot.frame.centre] : [look]);
+    if (REAL) {
+      // the lamps stand with the camera: a thing seen from behind is lit from behind too, for the whole shot
+      if (shot.back === undefined) shot.back = Boolean(shot.frame) && base.z < look.z - 0.2 * base.distanceTo(look);
+      const f = shot.back ? -1 : 1;
+      KEY_DIR.set(KEY_FRONT.x * f, KEY_FRONT.y, KEY_FRONT.z * f);
+      rim.position.set(5 * f, 3.5, -7 * f);
+    }
     const focus = shot.subject ? new THREE.Vector3(...(shot.focus || c.look)) : look;
     if (!REAL && k !== null && N > 1) {
       // A point on the lens. The focus point stays where it is, so only what is off its plane spreads.
@@ -1944,6 +2807,10 @@ async function build() {
         sc = key.shadow.camera;
       key.target.position.copy(c0);
       key.position.copy(c0).addScaledVector(KEY_DIR, r * 6);
+      // the shadow's offsets fit the thing: at a watch's size the usual ones are half the watch
+      const fine = Math.min(1, r / 2);
+      key.shadow.normalBias = 0.02 * fine;
+      dome.shadow.normalBias = 0.025 * fine;
       sc.left = -r;
       sc.right = r;
       sc.top = r;
@@ -2031,6 +2898,36 @@ async function build() {
     e[9] += s9;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   }
+  /** Move the two shadow lights to where sample k has them: the key over the face of a soft box, the dome light to its
+   *  own point of the sky. The same for every frame, so nothing flickers. */
+  function lightSample(shot, k, n) {
+    const c0 = shot.frame?.centre || look,
+      r = shot.frame ? shot.frame.radius * 1.6 : 6;
+    const a = 2 * Math.PI * halton(k + 1, 3),
+      u = halton(k + 1, 2);
+    const side = V(0, 1, 0).cross(KEY_DIR).normalize(),
+      rise = KEY_DIR.clone().cross(side);
+    const wide = n > 1 ? 0.2 * Math.sqrt(u) : 0;
+    key.position
+      .copy(KEY_DIR)
+      .addScaledVector(side, Math.cos(a) * wide)
+      .addScaledVector(rise, Math.sin(a) * wide)
+      .normalize()
+      .multiplyScalar(r * 6)
+      .add(c0);
+    const up1 = n > 1 ? Math.sqrt(1 - 0.92 * ((k + 0.5) / n)) : 0.9, // even over the dome, weighted to the top
+      b = k * GOLD + 0.7,
+      flat = Math.sqrt(1 - up1 * up1);
+    dome.target.position.copy(c0);
+    dome.position
+      .set(Math.cos(b) * flat, up1, Math.sin(b) * flat)
+      .multiplyScalar(r * 6)
+      .add(c0);
+    const from = key.shadow.camera,
+      sc = dome.shadow.camera;
+    for (const e of ['left', 'right', 'top', 'bottom', 'near', 'far']) sc[e] = from[e];
+    sc.updateProjectionMatrix();
+  }
   const fwd = V(),
     corner = V();
   function realFrame(shot, t) {
@@ -2038,6 +2935,7 @@ async function build() {
       pose(shot, t + plan[k].dt, null);
       if (k === 0 && shot.subject && shot.frame) shot.nowBox = visibleBox(shot.group, shot.nowBox);
       if (acc) lens(shot, plan[k]);
+      lightSample(shot, k, plan.length);
       renderer.render(scene, camera);
       camera.updateProjectionMatrix();
       if (acc) acc.add(1 / plan.length, k === 0);
@@ -2072,7 +2970,7 @@ async function build() {
       if (REAL) {
         realFrame(shot, t);
         g.drawImage(canvas, 0, 0);
-        finish(g, t, 0.25, 0.03);
+        finish(g, t, shot.place?.bench || shot.place?.kitchen ? 0.4 : 0.25, 0.03);
         g.restore();
         pose(shot, t, null);
         return shot;

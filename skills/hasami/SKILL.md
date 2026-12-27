@@ -65,7 +65,7 @@ Minimal plan:
 ## After every apply
 
 1. Read the `check` findings in the JSON. Fix anything with level `error`. Fix `warn` unless it is a deliberate choice, and say so.
-2. Look at the contact sheet (`hasami frames`): is the subject in frame, are captions readable, is any picture wrong?
+2. Look at the contact sheet (`hasami frames`): is the subject in frame, are captions readable, is any picture wrong? Then `hasami frames --cuts`: three stills around every cut, where a flash, a jump or a wrong picture hides.
 3. Report to the user in three or four sentences: what you kept and removed, the choices they should check, and anything you need from them. Give the path of the draft so they can watch it.
 
 Do not say a cut is done because it rendered. It is done when the check is clean and they have watched it.

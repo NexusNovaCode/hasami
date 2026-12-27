@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { getConfig, getSecret } from './config.js';
-import { readJson, run, which } from './util.js';
+import { deadline, readJson, run, which } from './util.js';
 
 // How hard the model thinks. Claude Code takes --effort, Codex a config value; Antigravity's model names carry it already.
 export const EFFORTS = {
   claude: ['low', 'medium', 'high', 'xhigh', 'max'],
   codex: ['low', 'medium', 'high', 'xhigh', 'max'],
+  anthropic: ['low', 'medium', 'high', 'xhigh', 'max'],
 };
 
 const MIN = 60 * 1000;
@@ -80,7 +81,7 @@ export const PROVIDERS = [
     kind: 'api',
     key: 'ANTHROPIC_API_KEY',
     uses: 'pay per use',
-    defaultModel: 'claude-sonnet-5-5',
+    defaultModel: 'claude-sonnet-5-6',
   },
   {
     id: 'openai',
@@ -96,7 +97,7 @@ export const PROVIDERS = [
     kind: 'api',
     key: 'OPENROUTER_API_KEY',
     uses: 'pay per use, many models',
-    defaultModel: 'anthropic/claude-sonnet-5.5',
+    defaultModel: 'anthropic/claude-sonnet-5.6',
   },
 ];
 
@@ -174,8 +175,8 @@ const KNOWN_MODELS = {
     ['haiku', 'Haiku'],
   ],
   anthropic: [
-    ['claude-opus-5-5', 'Claude Opus 5.5'],
-    ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+    ['claude-opus-5-6', 'Claude Opus 5.6'],
+    ['claude-sonnet-5-6', 'Claude Sonnet 5.6'],
     ['claude-haiku-5-5', 'Claude Haiku 5.5'],
   ],
 };
@@ -285,16 +286,56 @@ async function cli(bin, args, opts) {
   return res.out;
 }
 
-async function http(url, headers, body, signal) {
+async function http(url, headers, body, opts) {
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
-    signal,
+    signal: deadline(opts.signal, opts.timeout || 15 * MIN),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`The API answered ${res.status}: ${text.slice(0, 400)}`);
   return JSON.parse(text);
+}
+
+/**
+ * One message from the Claude API, streamed: a long plan can take minutes, and a plain request would time out waiting.
+ * A reply that was cut short or declined is an error with the reason, never half a plan.
+ */
+async function claudeApi(body, opts) {
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': getSecret('ANTHROPIC_API_KEY'),
+      'anthropic-version': '2023-06-01',
+    },
+    body: JSON.stringify({ ...body, stream: true }),
+    signal: deadline(opts.signal, opts.timeout || 15 * MIN),
+  });
+  if (!res.ok) throw new Error(`The API answered ${res.status}: ${(await res.text()).slice(0, 400)}`);
+  let text = '';
+  let stop = null;
+  let rest = '';
+  const read = (line) => {
+    if (!line.startsWith('data:')) return;
+    const e = JSON.parse(line.slice(5));
+    if (e.type === 'error') throw new Error(`The API stopped: ${e.error?.message || e.error?.type || 'unknown error'}`);
+    if (e.type === 'content_block_delta' && e.delta?.type === 'text_delta') text += e.delta.text;
+    if (e.type === 'message_delta') stop = e.delta?.stop_reason || stop;
+  };
+  const decoder = new TextDecoder();
+  for await (const chunk of res.body) {
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split(/\r?\n/);
+    rest = lines.pop();
+    lines.forEach(read);
+  }
+  if (rest) read(rest);
+  if (stop === 'refusal') throw new Error('Claude declined this request. Reword the brief, or pick another model.');
+  if (stop === 'max_tokens')
+    throw new Error('The answer was cut off before it finished. Try a lower effort, or a shorter video.');
+  if (!stop) throw new Error('The connection to the API ended before the answer was complete. Try again.');
+  return text;
 }
 
 /** The agent programs that can open a still picture placed in their working folder. */
@@ -451,27 +492,21 @@ export async function ask(providerId, prompt, opts = {}) {
             messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
             options: { num_ctx: 16384 },
           },
-          opts.signal
+          opts
         );
         return data.message?.content || '';
       }
-      case 'anthropic': {
-        const data = await http(
-          'https://api.anthropic.com/v1/messages',
-          { 'x-api-key': getSecret('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
+      case 'anthropic':
+        return await claudeApi(
           {
-            model: model || 'claude-sonnet-5-5',
-            max_tokens: 16000,
+            model: model || PROVIDERS.find((p) => p.id === providerId).defaultModel,
+            max_tokens: 64000,
             ...(system ? { system } : {}),
+            ...(effort ? { output_config: { effort } } : {}),
             messages: [{ role: 'user', content: prompt }],
           },
-          opts.signal
+          opts
         );
-        return (data.content || [])
-          .filter((b) => b.type === 'text')
-          .map((b) => b.text)
-          .join('');
-      }
       case 'openai':
       case 'openrouter': {
         const or = providerId === 'openrouter';
@@ -484,7 +519,7 @@ export async function ask(providerId, prompt, opts = {}) {
             model: model || PROVIDERS.find((p) => p.id === providerId).defaultModel,
             messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: prompt }],
           },
-          opts.signal
+          opts
         );
         return data.choices?.[0]?.message?.content || '';
       }

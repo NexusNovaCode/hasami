@@ -21,6 +21,24 @@ function parseRanges(log, startKey, endKey) {
   return out;
 }
 
+/** Places where the same four or more words come back within twelve words and eight seconds: how a restart sounds. */
+export function saidTwice(words) {
+  const bare = words.map((w) => w.w.toLowerCase().replace(/[^\p{L}\p{N}']/gu, ''));
+  const out = [];
+  for (let i = 0; i + 8 <= bare.length; i++) {
+    for (let j = i + 4; j <= i + 12 && j + 4 <= bare.length; j++) {
+      let n = 0;
+      while (i + n < j && j + n < bare.length && bare[i + n] && bare[i + n] === bare[j + n]) n++;
+      if (n < 4 || words[j].s - words[i].s > 8) continue;
+      const said = words.slice(i, i + n);
+      out.push({ text: said.map((w) => w.w).join(' '), first: words[i].s, s: words[j].s });
+      i = j - 1; // go on from the second time, so a line said three times is named twice
+      break;
+    }
+  }
+  return out;
+}
+
 /** Checks on the plan alone (no file needed). */
 export function checkPlan(edit, ctx) {
   const findings = [];
@@ -107,6 +125,16 @@ export function checkPlan(edit, ctx) {
         b.t0
       );
   }
+
+  // A line said twice in a row: a false start or a second take the cut kept.
+  for (const r of edit.voice ? [] : saidTwice(words))
+    add(
+      'info',
+      'C1',
+      'said_twice',
+      `"${r.text}" is said twice within a few seconds (${r.first.toFixed(1)} s and ${r.s.toFixed(1)} s). If it is a false start, cut the first one; if it is on purpose, keep it.`,
+      r.first
+    );
 
   // Punch-ins: a small change of scale reads as a mistake.
   for (let i = 1; i < edit.clips.length; i++) {

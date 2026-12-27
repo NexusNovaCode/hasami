@@ -12,6 +12,7 @@ process.env.HASAMI_NO_OPEN = '1';
 const { ffmpeg, ffmpegPath, ffprobePath, probe } = await import('../src/ffmpeg.js');
 const { execFileSync } = await import('node:child_process');
 const { check } = await import('../src/check.js');
+const { cutSheets } = await import('../src/reference.js');
 const { validateEdit } = await import('../src/plan.js');
 const {
   addNote,
@@ -139,6 +140,15 @@ test('renders a plan with a push, an overlay, a title, captions and music, and t
   assert.equal(result.findings.filter((f) => f.level === 'error').length, 0, JSON.stringify(result.findings));
   assert.ok(Math.abs(result.measured.lufs - style.audio.target_lufs) < 1.5, `loudness ${result.measured.lufs}`);
   assert.equal(loadVersion(dir).id, 'v001');
+  const pages = await cutSheets(
+    out.file,
+    v.dir,
+    edit.clips.slice(1).map((c) => c.t0)
+  );
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].cuts.length, 3);
+  const sheet = await probe(pages[0].file);
+  assert.ok(sheet.width > sheet.height / 2 && sheet.width > 1200, `six stills across: ${sheet.width}x${sheet.height}`);
 });
 
 test('notes and saved styles round-trip', { skip }, () => {
@@ -214,4 +224,21 @@ test('the app only answers local, same-origin requests and never serves files ou
     body: 'x',
   });
   assert.equal(bad.status, 400);
+
+  // While a build runs, talking about the plan is refused: it would replace the style the build is reading.
+  const post = (url, body) =>
+    fetch(`${base}/api/projects/test-project/${url}`, {
+      method: 'POST',
+      headers: { 'x-hasami': '1', 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await post('run', { action: 'cut', ai: false })).status, 200);
+  assert.equal((await post('talk', { message: 'Make it wide' })).status, 409);
+  await post('cancel', {});
+  for (let i = 0; i < 100; i++) {
+    const p = await (await fetch(`${base}/api/projects/test-project`)).json();
+    if (!p.job?.running) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail('Stop did not end the build');
 });

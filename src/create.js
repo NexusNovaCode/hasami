@@ -2,8 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { notesBlock } from './agent.js';
-import { planScenes, planScript } from './agent-create.js';
+import { coldRead, planScenes, planScript } from './agent-create.js';
 import { probe } from './ffmpeg.js';
+import { placeSounds } from './foley.js';
 import { addBed } from './music.js';
 import { appendChat, context, deepMerge, eyes, finish, learnTiming } from './pipeline.js';
 import {
@@ -45,7 +46,7 @@ function ownNarration(media) {
   );
 }
 
-async function recordVoice(projectDir, script, emit, voiceOpts = {}) {
+async function recordVoice(projectDir, script, emit, voiceOpts = {}, signal = undefined) {
   let media = await loadMedia(projectDir);
   let name = ownNarration(media);
   if (name) emit({ step: 'voice', state: 'done', text: `Using your recording: ${name}` });
@@ -53,7 +54,7 @@ async function recordVoice(projectDir, script, emit, voiceOpts = {}) {
     const voice = voiceStatus();
     emit({ step: 'voice', state: 'working', text: `Recording the narration (${voice.label})` });
     name = nextName(projectDir, 'narration', 'wav');
-    await speak(script, path.join(projectDir, 'media', name), voiceOpts);
+    await speak(script, path.join(projectDir, 'media', name), { ...voiceOpts, signal });
     emit({
       step: 'voice',
       state: 'done',
@@ -67,7 +68,7 @@ async function recordVoice(projectDir, script, emit, voiceOpts = {}) {
   let words;
   if ((await transcriberStatus()).ready) {
     emit({ step: 'hear', state: 'working', text: 'Timing every word' });
-    const tr = await transcribe(path.join(projectDir, 'media', name));
+    const tr = await transcribe(path.join(projectDir, 'media', name), { signal });
     words = tr?.words;
     if (words?.length) saveTranscript(projectDir, name, tr);
   }
@@ -85,7 +86,9 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   const clean = validateScenes(scenes, duration, ctx.media, ctx.style.values);
   const file = opts.reuseScenes || nextName(projectDir, 'scenes', 'mp4');
   emit({ step: 'scenes', state: 'working', text: `Drawing ${clean.scenes.length} scenes`, progress: 0 });
-  const started = Date.now();
+  const waiting = () =>
+    emit({ step: 'scenes', state: 'working', text: 'Waiting for another video to finish: one is drawn at a time' });
+  let started = 0;
   let last = 0;
   await renderScenes(
     clean.scenes,
@@ -100,7 +103,9 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
     },
     {
       signal: opts.signal,
+      onWait: waiting,
       onProgress: (p) => {
+        started ||= Date.now();
         if (p - last >= 0.04 || p === 1) {
           last = p;
           emit({ step: 'scenes', state: 'working', progress: p });
@@ -108,7 +113,7 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
       },
     }
   );
-  learnTiming('scene_x', (Date.now() - started) / 1000 / duration);
+  if (started) learnTiming('scene_x', (Date.now() - started) / 1000 / duration);
   emit({ step: 'scenes', state: 'done', text: `${clean.scenes.length} scenes drawn` });
   // Sound design: what happens on screen decides where a sound goes. A style can turn it off ("sfx": { "enabled": false }).
   const sfxStyle = ctx.style.values.sfx || {};
@@ -117,7 +122,7 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   const reveals = findReveals(narration.words || [], { gap: Number(musicStyle.reveal_gap) || 0.5, duration });
   // Which of the shipped sound variants this project uses: fixed per project, different between projects.
   const soundVariant = [...path.basename(projectDir)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 997;
-  const cues =
+  let cues =
     sfxStyle.enabled === false
       ? []
       : placeSfx(
@@ -129,10 +134,24 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
             variant: soundVariant,
           }
         );
+  // The real sounds the scenes ask for (a motor, a switch), when a sound maker is set up.
+  const asks = sfxStyle.enabled === false ? 0 : clean.scenes.reduce((n, s) => n + (s.sounds?.length || 0), 0);
+  if (asks) {
+    emit({ step: 'sound', state: 'working', text: 'Making the sounds of what is on screen' });
+    const made = await placeSounds(projectDir, clean.scenes, duration, {
+      signal: opts.signal,
+      onWait: () => emit({ step: 'sound', state: 'working', text: 'Waiting for another video to finish first' }),
+    });
+    // a real sound stands alone: no click or whoosh on top of it
+    cues = cues.filter((c) => !made.cues.some((m) => Math.abs(m.at - c.at) < 0.35));
+    cues.push(...made.cues);
+    for (const message of made.notes) clean.findings.push({ level: 'warn', code: 'sound_left_out', message });
+    emit({ step: 'sound', state: 'done', text: `${made.cues.length} of ${asks} sounds made` });
+  }
   if (cues.length)
     writeKit(
       path.join(projectDir, 'media'),
-      cues.map((c) => c.name),
+      cues.filter((c) => c.name).map((c) => c.name),
       soundVariant
     );
   let fresh = { ...ctx, media: await loadMedia(projectDir) };
@@ -204,10 +223,29 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
   const provider = await activeProvider();
   if (!provider) throw new Error('Making a video from words needs an AI to write it. Connect one first.');
   emit({ step: 'script', state: 'working', text: `${provider.name} is writing the script` });
+  const writing = Date.now();
   const s = (await planScript({ ...ctx }, { provider, signal: opts.signal, images: await eyes(projectDir, ctx, null) }))
     .data;
-  const script = String(s.script || '').trim();
+  let script = String(s.script || '').trim();
   if (!script) throw new Error('The model returned no script.');
+  // Heard once by someone who knows nothing, then one rewrite of the lines that lost them. Not when the person recorded
+  // the words themselves, and a style can turn it off ("cold_read": false).
+  if (ctx.style.values.cold_read !== false && !ownNarration(ctx.media)) {
+    emit({ step: 'script', state: 'working', text: 'Reading the script as a first-time viewer' });
+    const heard = await coldRead(script, { provider, signal: opts.signal });
+    if (heard && !heard.clear) {
+      emit({ step: 'script', state: 'working', text: 'Fixing the lines that lost them' });
+      const again = await planScript(
+        { ...ctx, previous: script, stumbles: heard.notes },
+        { provider, signal: opts.signal }
+      ).catch((err) => {
+        if (opts.signal?.aborted) throw err;
+        return null; // the first script stands
+      });
+      script = String(again?.data.script || '').trim() || script;
+    }
+  }
+  learnTiming('script_s', (Date.now() - writing) / 1000);
   if (applyPalette(projectDir, s.spine?.palette)) ctx = await context(projectDir, noop);
   emit({
     step: 'script',
@@ -216,7 +254,7 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
     sample: script.slice(0, 200),
   });
   touch(projectDir, { made: 'from-words' });
-  const narration = await recordVoice(projectDir, script, emit, ctx.style.values.voice || {});
+  const narration = await recordVoice(projectDir, script, emit, ctx.style.values.voice || {}, opts.signal);
   emit({ step: 'plan', state: 'working', text: `${provider.name} is designing the scenes` });
   const media = await loadMedia(projectDir);
   const p = (
@@ -305,7 +343,7 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
   if (p.new_script && String(p.new_script).trim()) {
     script = String(p.new_script).trim();
     emit({ step: 'script', state: 'done', text: `New script: ${script.split(/\s+/).length} words` });
-    narration = await recordVoice(projectDir, script, emit, ctx.style.values.voice || {});
+    narration = await recordVoice(projectDir, script, emit, ctx.style.values.voice || {}, opts.signal);
     emit({ step: 'plan', state: 'working', text: `${provider.name} is designing the scenes for the new script` });
     const media = await loadMedia(projectDir);
     p = {
@@ -362,7 +400,11 @@ export async function redrawScenesForFinal(projectDir, version, emit = noop, opt
   await renderScenes(
     version.scenes,
     { projectDir, media, style, format: style.format, duration: version.edit.duration, out: tmp, draft: false },
-    { signal: opts.signal, onProgress: (p) => emit({ step: 'scenes', state: 'working', progress: p }) }
+    {
+      signal: opts.signal,
+      onWait: () => emit({ step: 'scenes', state: 'working', text: 'Waiting for another video to finish first' }),
+      onProgress: (p) => emit({ step: 'scenes', state: 'working', progress: p }),
+    }
   );
   fs.renameSync(tmp, file); // the media cache is keyed on size and time, so the new file is probed again
   emit({ step: 'scenes', state: 'done', text: 'Scenes drawn at full size' });

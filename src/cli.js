@@ -7,6 +7,7 @@ import { check, newestRender } from './check.js';
 import { getConfig, maskSecret, setConfig, setSecret } from './config.js';
 import { exportEdl } from './edl.js';
 import { ffmpeg, ffmpegPath, ffmpegVersion } from './ffmpeg.js';
+import { addModel, listModels } from './models.js';
 import { context, finish, firstCut, hear, learnStyle, rerender, revise } from './pipeline.js';
 import { phrases } from './plan.js';
 import {
@@ -28,7 +29,7 @@ import {
   summary,
 } from './project.js';
 import { activeProvider, detectProviders, PROVIDERS, testProvider } from './providers.js';
-import { addReference, contactSheet, listReferences } from './reference.js';
+import { addReference, contactSheet, cutSheets, listReferences } from './reference.js';
 import { renderPage } from './scenes.js';
 import { transcriberStatus } from './transcribe.js';
 import { chooseVoice, installLocalVoice, LOCAL_MODEL, LOCAL_VOICES, speak, voiceOptions, voiceStatus } from './tts.js';
@@ -53,7 +54,7 @@ export function parse(argv) {
   }
   return { flags, rest };
 }
-const BOOL = new Set(['json', 'final', 'lock', 'always', 'open', 'help', 'force', 'test', 'words', 'edl']);
+const BOOL = new Set(['json', 'final', 'lock', 'always', 'open', 'help', 'force', 'test', 'words', 'edl', 'cuts']);
 
 const c =
   process.stdout.isTTY && !process.env.NO_COLOR
@@ -349,6 +350,13 @@ async function cmdFrames(flags) {
   const v = loadVersion(dir, flags.version);
   const file = newestRender(v.dir);
   if (!file) throw new Error(`${v.id} has not been rendered yet. Run "hasami render".`);
+  if (flags.cuts) {
+    const cuts = (v.scenes ? v.scenes.map((s) => s.at) : v.edit.clips.map((x) => x.t0)).slice(1);
+    if (!cuts.length) return console.log('This version has no cuts.');
+    for (const p of await cutSheets(file, v.dir, cuts))
+      console.log(`${p.file}\n  cuts at ${p.cuts.map((t) => t.toFixed(2)).join(', ')} s`);
+    return;
+  }
   const out = await contactSheet(file, path.join(v.dir, 'sheet.jpg'), v.edit.duration);
   console.log(out);
 }
@@ -421,6 +429,7 @@ Make a video
   hasami export [--out file.mp4]   (--edl hands the cut to Resolve or Premiere)
   hasami new <name> --style explainer --brief "explain how X works"   then cut: a video from words alone
   hasami voice                the voice for videos made from words; "hasami voice setup" installs a free natural one
+  hasami models               your 3D models a scene can show; add <file.glb> to add one
   hasami tools                what the engine uses, and what you can add (voices, 3D, generators)
   hasami scene <page.html> --seconds 6   record any web page that draws by time into the project
 
@@ -436,7 +445,7 @@ For agents and scripts (add --json to most commands)
   hasami transcript           numbered phrases with times
   hasami apply <plan.json>    validate a plan you wrote, render it, check it
   hasami check                run the finish check on the latest version
-  hasami frames               a contact sheet of the latest render (to look at it)
+  hasami frames [--cuts]      a contact sheet of the latest render; --cuts: the frames around every cut
   hasami install-skill [--target claude|codex|agents|here]
 
 Most commands take --project <folder or name>; without it they use the folder you are in.
@@ -652,10 +661,16 @@ export async function main(argv) {
           setSecret(opt.key, key);
         } else if (opt.id === 'local' && !opt.ready)
           return console.log('The local voice is not installed yet. Run: hasami voice setup');
+        else if (opt.id === 'qwen' && !opt.ready && typeof flags.python !== 'string')
+          return console.log(
+            'Install it once in its own Python environment (docs/PROVIDERS.md has the steps), then:\nhasami voice use qwen --python <that environment\'s python> --describe "A calm man in his forties..."'
+          );
         const now = chooseVoice({
           engine: opt.id,
           name: typeof flags.name === 'string' ? flags.name : undefined,
           speed: flags.speed,
+          describe: typeof flags.describe === 'string' ? flags.describe : undefined,
+          python: typeof flags.python === 'string' ? flags.python : undefined,
         });
         return console.log(
           `Voice: ${now.label}${opt.untested ? c.dim('  (wired from its documentation; not yet run by the authors)') : ''}`
@@ -681,6 +696,23 @@ export async function main(argv) {
           '\nhasami voice setup            install the free local voice\nhasami voice use <id> [--key] choose one; --key asks for that service\'s key\nhasami voice say "Hello"      hear the current voice'
         )
       );
+      return;
+    }
+    case 'models': {
+      if (rest[0] === 'add') {
+        if (!rest[1]) throw new Error('Usage: hasami models add <file.glb> [--name <name>]');
+        const m = addModel(path.resolve(rest[1]), {
+          name: typeof flags.name === 'string' ? flags.name : undefined,
+          replace: flags.replace === true,
+        });
+        console.log(flags.json ? JSON.stringify(m, null, 2) : `Added "${m.name}": ${Object.keys(m.pieces).join(', ')}`);
+        return;
+      }
+      const list = listModels();
+      if (flags.json) return console.log(JSON.stringify(list, null, 2));
+      if (!list.length) console.log('No 3D models yet.');
+      for (const m of list) console.log(`  ${m.name.padEnd(20)} ${c.dim(Object.keys(m.pieces).join(', '))}`);
+      console.log(c.dim('\nhasami models add <file.glb>   add a real 3D object scenes can show'));
       return;
     }
     case 'tools':

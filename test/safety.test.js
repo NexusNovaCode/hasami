@@ -155,3 +155,23 @@ test('shipped sound effects: each project draws its own variant, and the file la
   assert.equal(cue.name, 'whoosh');
   assert.equal(cue.at, Math.round((5 - a.anchor) * 1000) / 1000);
 });
+
+test('a restarted line is named once, and an ordinary echo is not', async () => {
+  const { saidTwice } = await import('../src/check.js');
+  const words = (text) => text.split(' ').map((w, i) => ({ w, s: i * 0.3, e: i * 0.3 + 0.25 }));
+  const hits = saidTwice(words('So the best way to the best way to learn is to teach.'));
+  assert.deepEqual(
+    hits.map((h) => h.text),
+    ['the best way to']
+  );
+  assert.equal(saidTwice(words('You can do it here and you can do that there as well my friend.')).length, 0);
+});
+
+test('Stop reaches a call to a voice or AI service', async () => {
+  const { deadline } = await import('../src/util.js');
+  const c = new AbortController();
+  const s = deadline(c.signal, 60000);
+  assert.equal(s.aborted, false);
+  c.abort();
+  assert.equal(s.aborted, true);
+});

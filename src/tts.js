@@ -7,9 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { getConfig, getSecret, setConfig } from './config.js';
 import { ffmpeg } from './ffmpeg.js';
-import { ensureDir, exists, home, IS_WIN, ROOT, run, which } from './util.js';
+import { deadline, ensureDir, exists, home, IS_WIN, ROOT, run, which } from './util.js';
 
 const SPEAK = path.join(ROOT, 'scripts', 'speak.py');
+const SPEAK_QWEN = path.join(ROOT, 'scripts', 'speak_qwen.py');
+
+/** The voice Qwen makes when nobody described one. */
+export const DEFAULT_DESCRIPTION =
+  'A bright, curious woman in her late twenties with a natural American accent, explaining something cool to a friend. Warm, lively and conversational, a quick pace with real changes in pitch, a small smile in the voice. Close studio microphone, clean and dry.';
 
 // The open model behind the local voice. Files come from the kokoro-onnx project's release page and are checked.
 export const LOCAL_MODEL = {
@@ -63,6 +68,14 @@ const ENGINES = [
     quality: 'natural',
     cost: 'Free. About 350 MB once. Nothing leaves this computer.',
     ready: () => localReady(),
+  },
+  {
+    id: 'qwen',
+    name: 'Qwen, on this computer',
+    quality: 'natural',
+    cost: 'Free, more lively than Kokoro. Needs an NVIDIA graphics card and about 9 GB.',
+    local: true,
+    ready: () => exists(getConfig().voice?.qwen_python || ''),
   },
   {
     id: 'elevenlabs',
@@ -140,7 +153,7 @@ export function voiceStatus() {
   const isReady = (e) => (e.key ? Boolean(getSecret(e.key)) : e.ready());
   // Without a choice: a voice service you set up on purpose, then the free local voice, then the built-in one.
   // Gemini is never picked on its own: a Gemini key is often there for chat, not for a voice.
-  const order = ['elevenlabs', 'fish', 'google', 'local', 'openai', 'system'];
+  const order = ['elevenlabs', 'fish', 'google', 'local', 'qwen', 'openai', 'system'];
   const pick =
     ENGINES.find((e) => e.id === cfg.engine && isReady(e)) ||
     order.map((id) => ENGINES.find((e) => e.id === id)).find(isReady);
@@ -157,16 +170,20 @@ export function voiceStatus() {
     quality: pick.quality,
     name: cfg.name || null,
     speed: Number(cfg.speed) || 1,
+    describe: cfg.describe || null,
   };
 }
 
-export function chooseVoice({ engine, name, speed }) {
+export function chooseVoice({ engine, name, speed, describe, python }) {
   const cur = getConfig().voice || {};
   if (engine && !ENGINES.some((e) => e.id === engine))
     throw new Error(`Unknown voice "${engine}". One of: ${ENGINES.map((e) => e.id).join(', ')}`);
+  if (python && !exists(python)) throw new Error(`There is no Python at ${python}`);
   setConfig({
     voice: {
       ...cur,
+      ...(python ? { qwen_python: path.resolve(python) } : {}),
+      ...(describe ? { describe: String(describe).slice(0, 600) } : {}),
       ...(engine ? { engine } : {}),
       ...(name ? { name: String(name).slice(0, 60) } : {}),
       ...(speed ? { speed: Math.min(1.4, Math.max(0.7, Number(speed) || 1)) } : {}),
@@ -177,7 +194,7 @@ export function chooseVoice({ engine, name, speed }) {
 
 // ---------- engines ----------
 
-async function systemVoice(text, wav) {
+async function systemVoice(text, wav, signal) {
   const dir = path.dirname(wav);
   const txt = wav + '.txt';
   fs.writeFileSync(txt, text);
@@ -198,21 +215,41 @@ async function systemVoice(text, wav) {
     const res = await run(
       which('powershell') || 'powershell',
       ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps, txt, wav],
-      { timeout: 10 * 60 * 1000 }
+      { timeout: 10 * 60 * 1000, signal }
     );
     if (res.code !== 0) throw new Error('The Windows voice failed: ' + res.err.trim().split('\n').slice(-2).join(' '));
   } else if (process.platform === 'darwin') {
     const aiff = wav + '.aiff';
-    const res = await run(which('say'), ['-f', txt, '-o', aiff]);
+    const res = await run(which('say'), ['-f', txt, '-o', aiff], { signal });
     if (res.code !== 0) throw new Error('The macOS voice failed.');
     await ffmpeg(['-i', aiff, wav]);
   } else {
-    const res = await run(which('espeak-ng') || which('espeak'), ['-f', txt, '-w', wav, '-s', '155']);
+    const res = await run(which('espeak-ng') || which('espeak'), ['-f', txt, '-w', wav, '-s', '155'], { signal });
     if (res.code !== 0) throw new Error('espeak failed.');
   }
 }
 
-async function localVoice(pieces, dir, status) {
+/** One voice per description, kept as a recording, so every video has the same narrator. */
+export const describedVoice = (describe) =>
+  path.join(voiceDir(), 'described', createHash('sha256').update(describe).digest('hex').slice(0, 12) + '.wav');
+
+async function qwenVoice(pieces, dir, status, signal) {
+  const describe = status.describe || DEFAULT_DESCRIPTION;
+  const batch = path.join(dir, 'batch.json');
+  fs.writeFileSync(
+    batch,
+    JSON.stringify({
+      describe,
+      ref: describedVoice(describe),
+      items: pieces.map((p) => ({ text: p.text, out: p.file })),
+    })
+  );
+  speakReply(
+    await run(getConfig().voice.qwen_python, [SPEAK_QWEN, '--batch', batch], { timeout: 60 * 60 * 1000, signal })
+  );
+}
+
+async function localVoice(pieces, dir, status, signal) {
   const batch = path.join(dir, 'batch.json');
   fs.writeFileSync(
     batch,
@@ -222,7 +259,15 @@ async function localVoice(pieces, dir, status) {
       items: pieces.map((p) => ({ text: p.text, out: p.file })),
     })
   );
-  const res = await run(localPython(), [SPEAK, '--batch', batch, '--dir', voiceDir()], { timeout: 30 * 60 * 1000 });
+  const res = await run(localPython(), [SPEAK, '--batch', batch, '--dir', voiceDir()], {
+    timeout: 30 * 60 * 1000,
+    signal,
+  });
+  speakReply(res);
+}
+
+/** The scripts answer with one line of JSON. Anything else is an error, with what they printed. */
+function speakReply(res) {
   let reply = {};
   try {
     reply = JSON.parse(res.out.trim().split('\n').at(-1));
@@ -274,12 +319,14 @@ function wavFromPcm(pcm, rate) {
   return Buffer.concat([h, pcm]);
 }
 
-async function apiVoice(kind, text, out, status) {
+async function apiVoice(kind, text, out, status, signal) {
+  const limit = deadline(signal, 5 * 60 * 1000);
   let res;
   if (kind === 'elevenlabs') {
     const voice = process.env.ELEVENLABS_VOICE_ID || status.name || 'JBFqnCBsd6RMkjVDRZzb';
     res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}`, {
       method: 'POST',
+      signal: limit,
       headers: { 'xi-api-key': getSecret('ELEVENLABS_API_KEY'), 'content-type': 'application/json' },
       body: JSON.stringify({ text, model_id: process.env.ELEVENLABS_MODEL || 'eleven_multilingual_v2' }),
     });
@@ -287,6 +334,7 @@ async function apiVoice(kind, text, out, status) {
     const ref = process.env.FISH_VOICE_ID || status.name;
     res = await fetch('https://api.fish.audio/v1/tts', {
       method: 'POST',
+      signal: limit,
       headers: {
         authorization: `Bearer ${getSecret('FISH_API_KEY')}`,
         'content-type': 'application/json',
@@ -301,6 +349,7 @@ async function apiVoice(kind, text, out, status) {
     if (style) part.annotations = [{ type: 'speech_metadata', style }];
     res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
+      signal: limit,
       headers: { 'x-goog-api-key': getSecret('GEMINI_API_KEY'), 'content-type': 'application/json' },
       body: JSON.stringify({
         model: process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts',
@@ -322,6 +371,7 @@ async function apiVoice(kind, text, out, status) {
     const name = process.env.GOOGLE_TTS_VOICE || status.name;
     res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize', {
       method: 'POST',
+      signal: limit,
       headers: { 'x-goog-api-key': getSecret('GOOGLE_TTS_API_KEY'), 'content-type': 'application/json' },
       body: JSON.stringify({
         input: { text },
@@ -333,6 +383,7 @@ async function apiVoice(kind, text, out, status) {
   } else {
     res = await fetch((process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1') + '/audio/speech', {
       method: 'POST',
+      signal: limit,
       headers: { authorization: `Bearer ${getSecret('OPENAI_API_KEY')}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         model: process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts',
@@ -379,7 +430,7 @@ const FINISH =
 const TRIM =
   'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.12,areverse';
 
-/** Speak a script into a sound file. opts: { name, speed, finish } from the style. Returns { file, voice }. */
+/** Speak a script into a sound file. opts: { name, speed, finish } from the style, and signal. Returns { file, voice }. */
 export async function speak(script, outFile, opts = {}) {
   const base = voiceStatus();
   if (base.kind === 'none') throw new Error('No voice is available. ' + base.hint);
@@ -388,15 +439,16 @@ export async function speak(script, outFile, opts = {}) {
   try {
     const pieces = splitPauses(script).map((p, i) => ({
       ...p,
-      file: path.join(tmp, `p${i}.${['local', 'system'].includes(status.kind) ? 'wav' : 'mp3'}`),
+      file: path.join(tmp, `p${i}.${['local', 'qwen', 'system'].includes(status.kind) ? 'wav' : 'mp3'}`),
     }));
     if (!pieces.length) throw new Error('There is nothing to say: the script is empty.');
-    if (status.kind === 'local') await localVoice(pieces, tmp, status);
+    if (status.kind === 'local') await localVoice(pieces, tmp, status, opts.signal);
+    else if (status.kind === 'qwen') await qwenVoice(pieces, tmp, status, opts.signal);
     else
       for (const p of pieces)
         status.kind === 'system'
-          ? await systemVoice(p.text, p.file)
-          : await apiVoice(status.kind, p.text, p.file, status);
+          ? await systemVoice(p.text, p.file, opts.signal)
+          : await apiVoice(status.kind, p.text, p.file, status, opts.signal);
     // Each piece trimmed, the held silences put back exactly, then one finish over the whole take.
     const args = [];
     const chain = [];
@@ -406,6 +458,8 @@ export async function speak(script, outFile, opts = {}) {
         `[${i}:a]aresample=48000,aformat=channel_layouts=mono,${TRIM}${p.pause ? `,apad=pad_dur=${p.pause}` : ''}[a${i}]`
       );
     });
+    // Kokoro takes the speed itself; Qwen's take is sped up here, at the same pitch.
+    const tempo = status.kind === 'qwen' && status.speed !== 1 ? `,atempo=${status.speed}` : '';
     const finish =
       opts.finish === false || status.kind === 'system'
         ? ''
@@ -413,7 +467,7 @@ export async function speak(script, outFile, opts = {}) {
           ? opts.finish
           : FINISH;
     chain.push(
-      `${pieces.map((_, i) => `[a${i}]`).join('')}concat=n=${pieces.length}:v=0:a=1${finish ? ',' + finish : ''}[out]`
+      `${pieces.map((_, i) => `[a${i}]`).join('')}concat=n=${pieces.length}:v=0:a=1${tempo}${finish ? ',' + finish : ''}[out]`
     );
     await ffmpeg([...args, '-filter_complex', chain.join(';'), '-map', '[out]', '-ar', '48000', '-ac', '1', outFile]);
     return { file: outFile, voice: status };

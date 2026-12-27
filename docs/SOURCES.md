@@ -85,7 +85,10 @@ The tools above are what we know works today. They will not be the best for long
 
 ### Notes from what we tried
 
-- **Blender** renders exact 3D: products, rooms, camera moves. Run it headless (`blender -b --python make.py`) so your AI can drive it without the window. For a shot Hasami should move around in, export glTF and load it in three.js instead.
+- **Blender** renders exact 3D: products, rooms, camera moves. Run it headless (`blender -b --python make.py`) so your AI can drive it without the window. Hasami adds the clip as footage.
+- **A 3D model of a real thing** (a `.glb` file) can stand in Hasami's own 3D scenes: `hasami models add fridge.glb`. The AI then sees its name and its pieces, and can open its door, light a part or build round it. Hasami ships no models. Make one in Blender (name each piece that moves, export as one .glb) or get one with a licence that fits, such as [Poly Haven](https://polyhaven.com/models) (CC0). Keep it under 60 MB.
+- **The surfaces in the built-in places** are from [ambientCG](https://ambientcg.com) (CC0): Wood066, Marble016, Concrete034 and Metal009, made smaller.
+- **The rooms behind a table** are photographs from [Poly Haven](https://polyhaven.com) (CC0), made small and soft: carpentry_shop_02, poly_haven_studio, lythwood_lounge, relax_inn_seaview_suite, modern_bathroom, autoshop_01 and vintage_measuring_lab.
 - **three.js** is already inside Hasami (the 3D room behind scenes). It is the fastest way to a clean 3D explainer shot, and it never drifts between frames.
 - **AI video generators** (Higgsfield, Kling, Veo, Runway and others) drift: faces, hands and logos change from shot to shot. Untested by us; what helps, from their own guides: keep shots to 3 to 6 seconds, reuse one reference image of the person or product for every shot, describe the camera in plain words ("slow push in"), make two or three takes and keep the best, and check every frame before it goes in the edit.
 
