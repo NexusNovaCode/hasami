@@ -69,7 +69,7 @@ There are two windows, not one. In the first 1 to 3 seconds the viewer stays or 
 | --- | --- | --- | --- |
 | C0 | Footage first: build the cut up from what earns its place. Write the spine (who it is for, takeaway, hook, payoff), then keep runs of phrases, each with a role, and trim inside them. A tight recording keeps nearly everything. | model | craft (paper edit) |
 | C0a | Before a cut is approved, read the kept words as a viewer: every kept setup, question, promise and name is answered inside the cut, the first line stands alone, and no join loses the thread. | model | craft (rough-cut screening) |
-| C1 | Dead air, fillers and bad takes are removed after the content is decided, in a way that suits the speaker (comedy keeps its timing). Approve the spoken cut before building any graphic. | script ✓ + human | craft |
+| C1 | Dead air, fillers, lines said twice and bad takes are removed after the content is decided, in a way that suits the speaker (comedy keeps its timing). Approve the spoken cut before building any graphic. | script ✓ + human | craft |
 | C2 | No chopped words. A cut lands after the word's sound has ended and a little before the next word's breath. Transcripts mark words up to 0.2 s off, so leave padding. | script ✓ | measured |
 | C3 | The point of attention does not jump more than a third of the frame across a cut. | model | craft |
 | C4 | Screen direction holds: something moving right does not move left in the next shot. | model | craft |
@@ -138,7 +138,7 @@ How much to remove: nothing for a scripted or tight delivery; under 10 percent f
 
 | Id | Rule | Check |
 | --- | --- | --- |
-| Q1 | Look at a frame every half second, plus the frame before, on and after every cut. `hasami frames` makes the sheet. | script ✓ |
+| Q1 | Look at a frame every half second, plus the frame before, on and after every cut. `hasami frames` makes a sheet of 16 stills across the video; `hasami frames --cuts` shows the frames around every cut. | script ✓ |
 | Q2 | Watch it at phone size. | human |
 | Q3 | Watch once with sound and once muted. | human |
 

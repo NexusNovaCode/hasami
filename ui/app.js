@@ -21,6 +21,10 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 
+/** Replace what is inside an element. Skips null and false, which replaceChildren() would print as words. */
+const fill = (el, ...kids) =>
+  el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+
 // Icons: one stroke weight, drawn inline so nothing is fetched.
 const PATHS = {
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3',
@@ -1485,7 +1489,8 @@ function renderHome() {
                 },
               },
               icon('palette', 15),
-              h('span', {}, x.title)
+              h('span', {}, x.title.replace(/ \(.*\)$/, '')),
+              h('small', {}, /no footage/.test(x.title) ? 'from words' : '')
             )
           ),
         h('span', { class: 'spacer' }),
@@ -2307,7 +2312,8 @@ function paintBuilding() {
   const left = state.eta ? Math.max(0, state.eta - elapsed) : null;
   const overall = state.eta ? Math.min(0.97, elapsed / state.eta) : null;
   const canNotify = 'Notification' in window;
-  $('.box', layer).replaceChildren(
+  fill(
+    $('.box', layer),
     h(
       'h4',
       {},
@@ -3030,7 +3036,8 @@ function paintPane() {
   const p = state.project;
   const v = currentVersion();
   if (state.tab === 'editor') {
-    box.replaceChildren(
+    fill(
+      box,
       ...(p.chat.length
         ? p.chat.map((m) =>
             h(
@@ -3348,7 +3355,8 @@ function paintMedia(box) {
         },
       })
     );
-  box.replaceChildren(
+  fill(
+    box,
     zone,
     ...groups
       .filter(([, list]) => list.length)

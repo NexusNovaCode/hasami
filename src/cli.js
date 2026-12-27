@@ -28,7 +28,7 @@ import {
   summary,
 } from './project.js';
 import { activeProvider, detectProviders, PROVIDERS, testProvider } from './providers.js';
-import { addReference, contactSheet, listReferences } from './reference.js';
+import { addReference, contactSheet, cutSheets, listReferences } from './reference.js';
 import { renderPage } from './scenes.js';
 import { transcriberStatus } from './transcribe.js';
 import { chooseVoice, installLocalVoice, LOCAL_MODEL, LOCAL_VOICES, speak, voiceOptions, voiceStatus } from './tts.js';
@@ -53,7 +53,7 @@ export function parse(argv) {
   }
   return { flags, rest };
 }
-const BOOL = new Set(['json', 'final', 'lock', 'always', 'open', 'help', 'force', 'test', 'words', 'edl']);
+const BOOL = new Set(['json', 'final', 'lock', 'always', 'open', 'help', 'force', 'test', 'words', 'edl', 'cuts']);
 
 const c =
   process.stdout.isTTY && !process.env.NO_COLOR
@@ -349,6 +349,13 @@ async function cmdFrames(flags) {
   const v = loadVersion(dir, flags.version);
   const file = newestRender(v.dir);
   if (!file) throw new Error(`${v.id} has not been rendered yet. Run "hasami render".`);
+  if (flags.cuts) {
+    const cuts = (v.scenes ? v.scenes.map((s) => s.at) : v.edit.clips.map((x) => x.t0)).slice(1);
+    if (!cuts.length) return console.log('This version has no cuts.');
+    for (const p of await cutSheets(file, v.dir, cuts))
+      console.log(`${p.file}\n  cuts at ${p.cuts.map((t) => t.toFixed(2)).join(', ')} s`);
+    return;
+  }
   const out = await contactSheet(file, path.join(v.dir, 'sheet.jpg'), v.edit.duration);
   console.log(out);
 }
@@ -436,7 +443,7 @@ For agents and scripts (add --json to most commands)
   hasami transcript           numbered phrases with times
   hasami apply <plan.json>    validate a plan you wrote, render it, check it
   hasami check                run the finish check on the latest version
-  hasami frames               a contact sheet of the latest render (to look at it)
+  hasami frames [--cuts]      a contact sheet of the latest render; --cuts: the frames around every cut
   hasami install-skill [--target claude|codex|agents|here]
 
 Most commands take --project <folder or name>; without it they use the folder you are in.

@@ -7,7 +7,7 @@
   --line-2: #2d3345;
   --text: #eef0f6;
   --muted: #9aa1b4;
-  --dim: #646b80;
+  --dim: #80879c;
   --accent: #8f7dff;
   --accent-2: #5b8cff;
   --accent-ink: #ffffff;
@@ -126,6 +126,7 @@ a {
   background: var(--panel);
   color: var(--text);
   font-size: 13px;
+  white-space: nowrap;
 }
 .chip:hover {
   border-color: var(--dim);
@@ -817,6 +818,7 @@ textarea:focus {
   bottom: 0;
   border-radius: 3px;
   overflow: hidden;
+  text-overflow: ellipsis;
   font: 10.5px var(--mono);
   color: var(--clip-ink);
   padding: 0 4px;
@@ -2427,8 +2429,8 @@ body {
 }
 .sidebtn .dotn {
   position: absolute;
-  top: 2px;
-  right: 1px;
+  top: -1px;
+  right: -3px;
   min-width: 15px;
   height: 15px;
   padding: 0 3px;
@@ -2771,7 +2773,7 @@ body {
   --line-2: rgba(255, 255, 255, 0.11);
   --text: #eeebf4;
   --muted: #9e98ad;
-  --dim: #645e72;
+  --dim: #857f94;
   --accent: #9478e0;
   --accent-2: #c6b6f2;
   --accent-ink: #ffffff;
@@ -2801,7 +2803,7 @@ body {
   --raise: #201c1c;
   --text: #f0ebe6;
   --muted: #a39c98;
-  --dim: #69615e;
+  --dim: #8b827e;
   --accent: #e0243a;
   --accent-2: #ff6b78;
   --accent-ink: #ffffff;
@@ -2825,7 +2827,7 @@ body {
   --raise: #22191d;
   --text: #f3e9ec;
   --muted: #ab9aa1;
-  --dim: #6f5f66;
+  --dim: #90808a;
   --accent: #e27a8f;
   --accent-2: #f3b8c4;
   --accent-ink: #1c0e10;
@@ -3140,4 +3142,11 @@ body {
   color: #fff;
   background: var(--shu, #c81e30);
   opacity: 1;
+}
+
+/* A phone-wide window: the mark alone, so every button in the bar fits. */
+@media (max-width: 480px) {
+  .mark span {
+    display: none;
+  }
 }

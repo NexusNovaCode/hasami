@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { getSecret } from './config.js';
 import { ffmpeg } from './ffmpeg.js';
-import { IS_WIN, ROOT, run, which } from './util.js';
+import { deadline, IS_WIN, ROOT, run, which } from './util.js';
 
 const SCRIPT = path.join(ROOT, 'scripts', 'transcribe.py');
 
@@ -58,7 +58,7 @@ async function extractAudio(mediaFile, format) {
   return out;
 }
 
-async function viaApi(kind, audioFile, language) {
+async function viaApi(kind, audioFile, language, signal) {
   const cfg =
     kind === 'groq'
       ? {
@@ -77,7 +77,12 @@ async function viaApi(kind, audioFile, language) {
   form.append('response_format', 'verbose_json');
   form.append('timestamp_granularities[]', 'word');
   if (language) form.append('language', language);
-  const res = await fetch(cfg.url, { method: 'POST', headers: { Authorization: `Bearer ${cfg.key}` }, body: form });
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.key}` },
+    body: form,
+    signal: deadline(signal, 15 * 60 * 1000),
+  });
   if (!res.ok) throw new Error(`Transcription API answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
   const words = (data.words || []).map((w) => ({
@@ -90,6 +95,7 @@ async function viaApi(kind, audioFile, language) {
 
 /**
  * Transcribe one media file. Returns { engine, language, words, text } or null when no transcriber exists.
+ * opts: language, signal
  */
 export async function transcribe(mediaFile, opts = {}) {
   const status = await transcriberStatus();
@@ -104,12 +110,13 @@ export async function transcribe(mediaFile, opts = {}) {
       const args = [...local.args, SCRIPT, audio, '--model', model, ...(language ? ['--language', language] : [])];
       const res = await run(local.cmd, args, {
         timeout: 60 * 60 * 1000,
+        signal: opts.signal,
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
       });
       if (res.code !== 0) throw new Error('Transcription failed:\n' + res.err.trim().split('\n').slice(-6).join('\n'));
       result = JSON.parse(res.out.slice(res.out.indexOf('{')));
     } else {
-      result = await viaApi(status.kind, audio, language);
+      result = await viaApi(status.kind, audio, language, opts.signal);
     }
   } finally {
     fs.rmSync(path.dirname(audio), { recursive: true, force: true });

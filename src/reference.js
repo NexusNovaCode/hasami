@@ -130,6 +130,39 @@ export async function contactSheet(file, out, duration) {
   return out;
 }
 
+/**
+ * Three stills for every cut (the last frame before it, its first frame, and two frames later), so a flash, a jump or a
+ * wrong picture shows. An even grid of the whole video almost never lands on one.
+ * Returns the pages: [{ file, cuts: [seconds] }], up to 18 cuts each, two cuts to a row.
+ */
+export async function cutSheets(file, outDir, cuts) {
+  const { fps } = await probe(file);
+  const pages = [];
+  for (let i = 0; i < cuts.length; i += 18) {
+    const page = cuts.slice(i, i + 18);
+    const frames = page.flatMap((t) => {
+      const n = Math.round(t * fps);
+      return [n - 1, n, n + 2];
+    });
+    const out = path.join(outDir, `cuts-${pages.length + 1}.jpg`);
+    await ffmpeg([
+      '-i',
+      file,
+      '-vf',
+      `select='${frames.map((n) => `eq(n,${n})`).join('+')}',scale=200:-2,tile=6x${Math.ceil(page.length / 2)}:padding=6:color=0x111111`,
+      '-fps_mode',
+      'passthrough',
+      '-frames:v',
+      '1',
+      '-q:v',
+      '3',
+      out,
+    ]);
+    pages.push({ file: out, cuts: page });
+  }
+  return pages;
+}
+
 /** How a reference is meant: "match" (follow its style closely) or "inspire" (take only what they like). */
 export const REFERENCE_USES = ['match', 'inspire'];
 

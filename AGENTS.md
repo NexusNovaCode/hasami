@@ -27,6 +27,7 @@ hasami transcript          # phrases with source times
 hasami style show          # read LESSONS.md before planning
 hasami apply plan.json --json
 hasami frames              # contact sheet path: look at it
+hasami frames --cuts       # the frames around every cut
 ```
 
 Rules that are not negotiable: never make a speaker say something they did not say, never invent a fact or a file, never post or upload the result, and never send the user's media to an outside service.

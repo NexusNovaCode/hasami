@@ -145,7 +145,7 @@ export function estimate(kind, seconds = 45, scenes = false) {
     final_x: 0.9,
     scene_x: 1.3,
     hear_x: 0.25,
-    script_s: 45,
+    script_s: 75,
     ...(getConfig().timing || {}),
   };
   const render = seconds * (kind === 'final' ? t.final_x : t.render_x) + 6;
@@ -171,7 +171,7 @@ export function appendChat(projectDir, entry) {
 }
 
 /** Transcribe every video or audio file in the project that has speech and no transcript yet. */
-export async function hear(projectDir, emit = noop) {
+export async function hear(projectDir, emit = noop, opts = {}) {
   const media = await loadMedia(projectDir);
   const have = loadTranscripts(projectDir, media);
   const todo = Object.entries(media).filter(([name, m]) => m.kind === 'video' && m.hasAudio && !have[name]);
@@ -187,7 +187,7 @@ export async function hear(projectDir, emit = noop) {
   }
   for (const [name] of todo) {
     emit({ step: 'hear', state: 'working', text: `Listening to ${name} (${status.label})` });
-    const tr = await transcribe(path.join(projectDir, 'media', name));
+    const tr = await transcribe(path.join(projectDir, 'media', name), { signal: opts.signal });
     if (tr) {
       saveTranscript(projectDir, name, tr);
       have[name] = tr;
@@ -355,8 +355,8 @@ export async function finish(projectDir, input, ctx, meta, emit, opts) {
   return { version: v.id, edit: clean, findings, check: result };
 }
 
-export async function context(projectDir, emit) {
-  const { media, transcripts } = await hear(projectDir, emit);
+export async function context(projectDir, emit, opts = {}) {
+  const { media, transcripts } = await hear(projectDir, emit, opts);
   const style = loadStyle(projectDir);
   const meta = readJson(path.join(projectDir, 'project.json'));
   const references = listReferences(projectDir);
@@ -375,7 +375,7 @@ export async function context(projectDir, emit) {
 /** Make the first cut (or a fresh one). opts: brief, model (false to skip the AI), final, render, signal */
 export async function firstCut(projectDir, emit = noop, opts = {}) {
   if (opts.brief !== undefined) touch(projectDir, { brief: opts.brief });
-  let ctx = await context(projectDir, emit);
+  let ctx = await context(projectDir, emit, opts);
   if (!Object.values(ctx.media).some((m) => m.kind === 'video')) {
     const { createFromWords } = await import('./create.js');
     return createFromWords(projectDir, emit, opts);
@@ -447,7 +447,7 @@ function validateOrThrow(input, ctx) {
 
 /** Apply the open notes (and an optional message) to make the next version. */
 export async function revise(projectDir, emit = noop, opts = {}) {
-  const ctx = await context(projectDir, emit);
+  const ctx = await context(projectDir, emit, opts);
   const version = loadVersion(projectDir, opts.version);
   if (version.scenes) {
     const { reviseFromWords } = await import('./create.js');
@@ -527,7 +527,7 @@ export async function revise(projectDir, emit = noop, opts = {}) {
 
 /** Re-render a version (after a hand edit of its plan, or to make the final). */
 export async function rerender(projectDir, emit = noop, opts = {}) {
-  let ctx = await context(projectDir, emit);
+  let ctx = await context(projectDir, emit, opts);
   const v = loadVersion(projectDir, opts.version);
   if (opts.final && v.scenes) {
     const { redrawScenesForFinal } = await import('./create.js');

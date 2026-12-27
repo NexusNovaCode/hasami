@@ -60,3 +60,7 @@ The one rule above all: **never write a script in one shot.** "Write a script ab
 1. Record it, or generate a voice you have the rights to use. Put the file in the project's `media/`.
 2. Hasami transcribes the recording and cuts it like any footage: `hasami cut`.
 3. Ask for pictures where the script describes things. The editor replies with a shot list if the project has none. See [SOURCES.md](../docs/SOURCES.md).
+
+## The cold read
+
+Whoever writes a script knows the subject by then and cannot hear what is missing. Before the voice is recorded, have it heard once by someone who knows nothing: in the app a fresh AI does this by itself; an agent can ask a helper that sees only the script, or read it that way. Ask where they were lost, bored or talked at, and to retell it from memory. Repair only those lines, once. More words are often the fix, not fewer.

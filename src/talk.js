@@ -126,7 +126,8 @@ export async function talk(projectDir, message, opts = {}) {
   if (plan?.reference_use && refs.some((r) => r.use !== plan.reference_use))
     setReferenceUse(projectDir, plan.reference_use);
 
-  if (plan && !listVersions(projectDir).length) {
+  // Not while a build runs either: it is reading the style and the brief this would replace.
+  if (plan && !opts.busy?.() && !listVersions(projectDir).length) {
     const asked = state.messages
       .filter((m) => m.role === 'you')
       .map((m) => m.text)

@@ -589,8 +589,11 @@ async function route(req, res, url) {
       if (method === 'GET') return send(res, 200, loadTalk(dir));
       if (method === 'POST') {
         const body = await readBody(req);
+        const busy = () => Boolean(jobs.get(id)?.running);
+        if (busy())
+          return send(res, 409, { error: 'The editor is building your video. Send this as a note when it is done.' });
         try {
-          return send(res, 200, await talk(dir, body.message));
+          return send(res, 200, await talk(dir, body.message, { busy }));
         } catch (err) {
           return send(res, 200, {
             error: String(err.message || err)

@@ -26,6 +26,13 @@ Starting points, not rules: the style, its lessons, the person's references and 
 - If they look away or stumble on camera, cover it the cheapest way first: trim, then punch in, then hold the current graphic, then a cutaway.
 - Never change how the speaker looks: no grading, no face effects.
 
+## How long a picture stays
+
+- Pace is not speed, it is keeping attention. Ask of each picture: would someone keep watching this with nothing else on screen?
+- Yes (something surprising, skilful, funny or beautiful, and it is still going): hold it and let the action finish, up to about 7 seconds. Never cut a move in the middle, and do not stack other pictures over it.
+- No (a screen, a page, a logo, a chart, a still): give its time away. Past about 2 seconds, move to a closer look at the part the line is about, or change the picture.
+- When a line names several things, each picture arrives as its own part is said, not spread evenly over the line.
+
 ## Rhythm
 
 - In a short, a change every 2 to 4 seconds: a cut, a punch-in, a graphic, a caption accent.
