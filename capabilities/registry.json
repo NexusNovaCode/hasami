@@ -60,6 +60,19 @@
       "tip": "Run: hasami voice setup   (or press Install under Voice in the app). About 350 MB, needs Python 3.10 to 3.13."
     },
     {
+      "id": "qwen-voice",
+      "group": "Voice",
+      "name": "Qwen3-TTS (a voice you describe, on this computer)",
+      "gives": "A lively narration voice made from a description in words. Free, open (Apache 2.0), ten languages.",
+      "wired": true,
+      "detect": {
+        "special": "qwen-voice"
+      },
+      "tip": "Needs an NVIDIA graphics card and about 9 GB. Steps: docs/PROVIDERS.md, The Qwen voice.",
+      "url": "https://github.com/QwenLM/Qwen3-TTS",
+      "licence": "Apache 2.0"
+    },
+    {
       "id": "system-voice",
       "group": "Voice",
       "name": "This computer's voice",
@@ -210,9 +223,9 @@
           "/Applications/Blender.app"
         ]
       },
-      "tip": "Install from blender.org. Your AI runs it without opening it (blender -b --python script.py), renders frames or a short clip, and adds it to the project. For a realistic object inside the scene kit, export it as glTF instead.",
+      "tip": "Install from blender.org. Your AI runs it without opening it (blender -b --python script.py), renders a short clip for the project, or makes a 3D object (.glb) that scenes can show: hasami models add <file.glb>.",
       "url": "https://blender.org",
-      "when": "A hero object that must look real (a product, an organ, a machine): model it once, export glTF for three.js, or render a short lit shot headless. Slow to render; worth it for the one shot that sells the video.",
+      "when": "A hero object that must look real (a product, an organ, a machine): model it once and render a short lit shot headless. Slow to render; worth it for the one shot that sells the video.",
       "licence": "GPL (your renders are yours)",
       "commercial": true,
       "tested": "used by the authors outside Hasami"
@@ -258,6 +271,19 @@
       },
       "tip": "Get a free API key at pexels.com/api and set PEXELS_API_KEY. Your AI searches, downloads and adds the clip, and records the licence.",
       "url": "https://www.pexels.com/api/"
+    },
+    {
+      "id": "moss-sound",
+      "group": "Sound",
+      "name": "MOSS-SoundEffect (real sounds from words, on this computer)",
+      "gives": "The real sound of what a scene shows: a motor starting, a switch, a door. Free, open (Apache 2.0).",
+      "wired": true,
+      "detect": {
+        "config": "sound.command"
+      },
+      "tip": "Needs an NVIDIA graphics card. Steps: docs/SOUNDS.md.",
+      "url": "https://github.com/OpenMOSS/MOSS-TTS",
+      "licence": "Apache 2.0"
     },
     {
       "id": "matte-mediapipe",

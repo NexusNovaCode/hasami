@@ -4,6 +4,7 @@ import path from 'node:path';
 import { notesBlock } from './agent.js';
 import { coldRead, planScenes, planScript } from './agent-create.js';
 import { probe } from './ffmpeg.js';
+import { placeSounds } from './foley.js';
 import { addBed } from './music.js';
 import { appendChat, context, deepMerge, eyes, finish, learnTiming } from './pipeline.js';
 import {
@@ -117,7 +118,7 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
   const reveals = findReveals(narration.words || [], { gap: Number(musicStyle.reveal_gap) || 0.5, duration });
   // Which of the shipped sound variants this project uses: fixed per project, different between projects.
   const soundVariant = [...path.basename(projectDir)].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 997;
-  const cues =
+  let cues =
     sfxStyle.enabled === false
       ? []
       : placeSfx(
@@ -129,10 +130,21 @@ async function drawAndFinish(projectDir, { scenes, emphasis, narration, script, 
             variant: soundVariant,
           }
         );
+  // The real sounds the scenes ask for (a motor, a switch), when a sound maker is set up.
+  const asks = sfxStyle.enabled === false ? 0 : clean.scenes.reduce((n, s) => n + (s.sounds?.length || 0), 0);
+  if (asks) {
+    emit({ step: 'sound', state: 'working', text: 'Making the sounds of what is on screen' });
+    const made = await placeSounds(projectDir, clean.scenes, duration, { signal: opts.signal });
+    // a real sound stands alone: no click or whoosh on top of it
+    cues = cues.filter((c) => !made.cues.some((m) => Math.abs(m.at - c.at) < 0.35));
+    cues.push(...made.cues);
+    for (const message of made.notes) clean.findings.push({ level: 'warn', code: 'sound_left_out', message });
+    emit({ step: 'sound', state: 'done', text: `${made.cues.length} of ${asks} sounds made` });
+  }
   if (cues.length)
     writeKit(
       path.join(projectDir, 'media'),
-      cues.map((c) => c.name),
+      cues.filter((c) => c.name).map((c) => c.name),
       soundVariant
     );
   let fresh = { ...ctx, media: await loadMedia(projectDir) };

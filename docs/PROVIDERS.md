@@ -88,6 +88,7 @@ Set `HASAMI_LANGUAGE=es` (or any language code) to skip language detection. Set 
 | --- | --- | --- | --- |
 | Your own recording | Free | Add a file named `narration.m4a` (or .wav, .mp3) to the project. It is used instead of any generated voice. | Yes |
 | Kokoro, on this computer | Free. Open model (Apache 2.0). About 350 MB once. | `hasami voice setup`, or Install in the app. Needs Python 3.10 to 3.13. It goes into its own folder inside your Hasami folder; the model files are checked against known checksums. Nothing is sent anywhere. | Yes, on Windows |
+| Qwen, on this computer | Free. Open model (Apache 2.0). About 9 GB once. | For an NVIDIA graphics card. Steps below. More lively than Kokoro, and slower. The first use downloads the models from Hugging Face; your words are not sent anywhere. | Yes, on Windows with an RTX 3090 |
 | ElevenLabs | Paid, small free allowance | `hasami voice use elevenlabs --key` | No |
 | Fish Audio | Free developer tier with limits, then paid. A key is needed either way. | `hasami voice use fish --key` | No |
 | Google Cloud voices | Paid per character after a free monthly allowance | `hasami voice use google --key` | No |
@@ -97,6 +98,16 @@ Set `HASAMI_LANGUAGE=es` (or any language code) to skip language detection. Set 
 With a voice service, the script text is sent to that service and nothing else. Keys are stored in `secrets.json` in your Hasami folder and never shown again.
 
 Kokoro voices: `hasami voice use local --name am_michael` (also `af_heart`, `af_bella`, `am_fenrir`, `bf_emma`, `bm_george`, and Spanish `ef_dora`, `em_alex`; the first letter is the language). A style can set its own: `"voice": { "name": "bm_george", "speed": 1.05 }` in `style.json`.
+
+### The Qwen voice
+
+You describe the narrator in words and Qwen makes that voice. It is kept as a short recording in your Hasami folder (`voice/described`), so every video has the same narrator.
+
+1. Make a Python 3.12 environment, and install [PyTorch](https://pytorch.org/get-started/locally/) for your graphics card in it, then `pip install qwen-tts soundfile`.
+2. `hasami voice use qwen --python <that environment's python> --describe "A calm man in his forties, low and warm, talking to one friend"`
+3. `hasami voice say "Hello"` to hear it.
+
+To change the narrator, run step 2 with other words. On an RTX 3090, two sentences took about a minute the first time, with the models already downloaded.
 
 Every generated voice gets a light finish (rumble out, a little presence, gentle levelling), and a script can hold a silence with `[pause 0.6]`.
 

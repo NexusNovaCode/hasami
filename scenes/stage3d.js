@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { haze, layered, PRESET_LAYERS } from './kit.js';
 import {
   Accumulator,
+  halton,
   lensRadius,
   lensShear,
   loadEnv,
@@ -90,7 +91,42 @@ function toEye(pos, tg, eyeY) {
   return new THREE.Vector3(tg.x + flat.x, eyeY, tg.z + flat.z);
 }
 
+/** The models this video shows, loaded once: { name: the model's root }. One that does not load is left out. */
+const MODELS = {};
+async function loadModels(urls) {
+  const names = Object.keys(urls || {});
+  if (!names.length) return;
+  const { GLTFLoader } = await import('./vendor/addons/loaders/GLTFLoader.js');
+  await Promise.all(
+    names.map(async (n) => {
+      try {
+        MODELS[n] = (await new GLTFLoader().loadAsync(urls[n])).scene;
+      } catch (err) {
+        console.warn(`The model "${n}" did not load:`, err.message);
+      }
+    })
+  );
+}
+
+/** The wood a real desk and floor are made of; without it they fall back to plain colour. */
+const WOOD = {};
+async function loadWood() {
+  if (!REAL || !(D.scenes || []).some((s) => s.place && s.place !== 'studio')) return;
+  try {
+    const maps = await Promise.all(
+      ['color', 'normal', 'roughness'].map((n) =>
+        new THREE.TextureLoader().loadAsync(new URL(`./surfaces/wood-dark-${n}.jpg`, import.meta.url).href)
+      )
+    );
+    maps[0].colorSpace = THREE.SRGBColorSpace;
+    [WOOD.color, WOOD.normal, WOOD.roughness] = maps;
+  } catch {
+    /* plain colour */
+  }
+}
+
 async function build() {
+  await Promise.all([loadModels(D.models), loadWood()]);
   const canvas = document.createElement('canvas');
   const renderer = new THREE.WebGLRenderer({
     canvas,
@@ -205,6 +241,18 @@ async function build() {
     ? new THREE.HemisphereLight(mixc(T.bg, '#ffffff', 0.85), col(T.bg), 1.1)
     : new THREE.HemisphereLight(mixc(T.accent2, '#ffffff', 0.5), col(T.bg), 0.32);
   scene.add(key, key.target, rim, hemi);
+  // The light of a whole room, not of one lamp (the realistic look): each of a frame's samples lights the scene from
+  // another point of the dome overhead, with its shadow, and the frame averages them. What is open is lit from
+  // everywhere; a gap, a seam or the foot of a thing is reached by few of them and goes softly dark.
+  const dome = REAL ? new THREE.DirectionalLight('#eef2ff', 1.5) : null;
+  if (dome) {
+    dome.castShadow = true;
+    dome.shadow.mapSize.set(1024, 1024);
+    dome.shadow.radius = draft ? 7 : 4;
+    dome.shadow.bias = -0.0006;
+    dome.shadow.normalBias = 0.025;
+    scene.add(dome, dome.target);
+  }
 
   // Practical lights far back: thin bars of colour the lens turns soft. They give every text scene depth.
   const bars = new THREE.Group();
@@ -340,6 +388,24 @@ async function build() {
     t.repeat.set(3, 1);
     return t;
   }
+  /** Real dark wood (ambientCG, CC0: docs/SOURCES.md) on a material, repeated rx by ry times. */
+  function boards(m, rx, ry, light = 1.1) {
+    if (!WOOD.color) return m;
+    m.color.setRGB(light, light * 0.94, light * 0.9);
+    const put = (t) => {
+      const c = t.clone();
+      c.wrapS = c.wrapT = THREE.RepeatWrapping;
+      c.repeat.set(rx, ry);
+      c.anisotropy = 8;
+      c.needsUpdate = true;
+      return c;
+    };
+    m.map = put(WOOD.color);
+    m.normalMap = put(WOOD.normal);
+    m.roughnessMap = put(WOOD.roughness);
+    m.roughness = Math.min(1, m.roughness * 1.6);
+    return m;
+  }
   function tileTex() {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
@@ -377,6 +443,12 @@ async function build() {
       g.visible = false;
       scene.add(g);
       return (PLACES[name] = { group: g, lamps, kitchen: true, eyeY: (EYE - WORK) * K });
+    }
+    if (REAL && name === 'kitchen') {
+      // the same kitchen for a thing that stands on its floor, in a gap in the run: a fridge, a washer, an oven
+      g.visible = false;
+      scene.add(g);
+      return (PLACES[name] = { group: g, lamps, kitchen: true, onFloor: true, eyeY: EYE * K });
     }
     if (name === 'counter') {
       const top = shadow(
@@ -451,7 +523,18 @@ async function build() {
       const top = shadow(
         new THREE.Mesh(
           new THREE.BoxGeometry(14, 0.16, 4.2),
-          new THREE.MeshStandardMaterial({ flatShading: FLAT, map: woodTex(), roughness: 0.48, metalness: 0.02 })
+          REAL
+            ? boards(
+                new THREE.MeshPhysicalMaterial({
+                  color: '#4a2f22',
+                  roughness: 0.42,
+                  envMapIntensity: 0.4,
+                  specularIntensity: 0.6,
+                }),
+                6,
+                1.8
+              )
+            : new THREE.MeshStandardMaterial({ flatShading: FLAT, map: woodTex(), roughness: 0.48, metalness: 0.02 })
         )
       );
       top.position.set(0, -0.08, -0.3);
@@ -517,7 +600,7 @@ async function build() {
       socket: '#3a3b3e',
       sink: '#55585e',
     },
-    strip: { colour: '#f2f0ec', power: 0.75 }, // a neutral strip under the wall cabinets: never the orange of heat
+    strip: { colour: '#f2f0ec', power: 1.1 }, // a neutral strip under the wall cabinets: never the orange of heat
     hall: { colour: '#e9e4dc', power: 0.9 },
     bulb: { colour: '#f4e6d4', power: 0.35 }, // the pendants: a near-neutral warm white, small
     aperture: 0.025, // a real room is softened, not melted (0.06 read as tilt-shift, a miniature)
@@ -525,8 +608,9 @@ async function build() {
   /** The pieces of a kitchen run (metres, the room's frame: x along the wall, 0 = the thing's centre; y up from the
    *  floor; z out from the wall's face). Each piece: [kind, size, centre, colour key]. A thing on the worktop stands
    *  in the middle of the run; the props keep `halfGap` clear of it. */
-  function kitchenPieces(halfGap) {
+  function kitchenPieces(halfGap, onFloor = false) {
     const P = [];
+    const beside = (x) => (onFloor ? halfGap + x : x); // round a gap, everything stands on the run to its right
     const run = (x0, x1) => {
       // base cabinets with a door every 0.6 m and a drawer above it, wall cabinets with a light under them
       for (let x = x0; x < x1 - 0.05; x += 0.6) {
@@ -546,11 +630,18 @@ async function build() {
       P.push(['strip', [w - 0.1, 0.012, 0.02], [cx, 1.455, 0.3], 'strip']);
       P.push(['box', [w, 0.53, 0.01], [cx, WORK + 0.265, 0.005], 'tile']); // the backsplash: dark matte, no drawn tiles
     };
-    run(-3.6, 3.0);
     // a doorway to a dim hall past the end of the run: depth for the background to fall away into
-    P.push(['hall', [1.0, 2.1, 3.0], [3.75, 1.05, -1.5], 'hall']);
+    if (onFloor) {
+      run(halfGap + 0.02, halfGap + 3.6);
+      P.push(['box', [0.62, 2.2, 0.6], [-halfGap - 0.33, 1.1, 0.3], 'front']); // a tall pantry beside the gap
+      P.push(['box', [0.012, 0.5, 0.02], [-halfGap - 0.08, 1.1, 0.61], 'metal']);
+      P.push(['hall', [1.0, 2.1, 3.0], [-halfGap - 1.4, 1.05, -1.5], 'hall']);
+    } else {
+      run(-3.6, 3.0);
+      P.push(['hall', [1.0, 2.1, 3.0], [3.75, 1.05, -1.5], 'hall']);
+    }
     // two pendants over the far end of the run: small warm practicals that fall to soft points of light
-    for (const x of [2.1, 2.9]) P.push(['lamp', [0.05, 0.75], [x, 2.0, 0.75], 'bulb']);
+    for (const x of [2.1, 2.9]) P.push(['lamp', [0.05, 0.75], [beside(x), 2.0, 0.75], 'bulb']);
     // ordinary things at their real sizes, away from the thing itself: they tell the eye how big the room is
     const items = [
       ['cyl', [0.07, 0.24], 0.85, 0.22, 'prop'], // canisters
@@ -560,15 +651,16 @@ async function build() {
       ['cyl', [0.042, 0.095], 2.6, 0.42, 'prop2'], // a mug
     ];
     for (const [kind, size, x, z, c] of items) {
-      if (Math.abs(x) < halfGap + 0.15) continue;
-      P.push([kind, size, [x, WORK + size[1] / 2, z], c]);
+      if (!onFloor && Math.abs(x) < halfGap + 0.15) continue;
+      P.push([kind, size, [beside(x), WORK + size[1] / 2, z], c]);
     }
-    const sx = -2.2; // the sink: a steel basin rim in the worktop, a tap behind it
+    const sx = onFloor ? halfGap + 3.05 : -2.2; // the sink: a steel basin rim in the worktop, a tap behind it
     P.push(['box', [0.62, 0.006, 0.44], [sx, WORK + 0.003, 0.32], 'sink']);
     P.push(['box', [0.54, 0.004, 0.36], [sx, WORK + 0.005, 0.32], 'carcass']);
     P.push(['cyl', [0.014, 0.3], [sx, WORK + 0.15, 0.07], 'metal']);
     P.push(['box', [0.024, 0.024, 0.2], [sx, WORK + 0.29, 0.16], 'metal']);
-    if (halfGap + 0.15 < 1.3) P.push(['box', [0.15, 0.085, 0.012], [1.3, WORK + 0.2, 0.016], 'socket']); // a socket
+    if (onFloor) P.push(['box', [0.15, 0.085, 0.012], [halfGap + 0.45, WORK + 0.2, 0.016], 'socket']);
+    else if (halfGap + 0.15 < 1.3) P.push(['box', [0.15, 0.085, 0.012], [1.3, WORK + 0.2, 0.016], 'socket']); // a socket
     return P;
   }
   /** Build the kitchen into a place round the things that stand in it (Box3s in the stage's units). */
@@ -582,7 +674,8 @@ async function build() {
       halfW = Math.max(halfW, Math.abs(b.min.x), Math.abs(b.max.x));
     }
     const wallZ = minZ - 0.05 * K;
-    const at = (x, y, z) => V(x * K, (y - WORK) * K, wallZ + z * K);
+    const stand = place.onFloor ? 0 : WORK; // the height in the room of the surface things stand on
+    const at = (x, y, z) => V(x * K, (y - stand) * K, wallZ + z * K);
     const sz = (a) => a.map((v) => v * K);
     const lamp = (colour, power, reach) => new THREE.PointLight(colour, power * K * K, reach * K, 2);
     const mat = {};
@@ -596,7 +689,7 @@ async function build() {
               color: col(C[key]),
               roughness: { top: 0.6, tile: 0.5, front: 0.55, prop: 0.45 }[key] ?? 0.8,
             }));
-    const pieces = kitchenPieces(halfW / K + 0.02);
+    const pieces = kitchenPieces(halfW / K + 0.02, place.onFloor);
     let hall = null;
     for (const [kind, size, c, key] of pieces) {
       let m;
@@ -640,14 +733,47 @@ async function build() {
         grp.add(l);
         place.lamps.push(l);
         continue;
-      } else m = new THREE.Mesh(new THREE.BoxGeometry(...sz(size)), M(key));
+      } else {
+        // edges softly rounded: a knife edge catches no light and reads as computer graphics
+        const b = sz(size);
+        m = new THREE.Mesh(new RoundedBoxGeometry(...b, 2, Math.min(0.004 * K, Math.min(...b) * 0.45)), M(key));
+      }
       m.position.copy(at(...c));
       m.castShadow = kind !== 'strip' && kind !== 'lamp';
       m.receiveShadow = true;
       grp.add(m);
     }
+    if (place.onFloor) {
+      // the other side of the same kitchen, facing back: what stands behind the thing when it is seen from behind
+      const depth = 3.4;
+      for (const [kind, size, c, key] of kitchenPieces(0.3)) {
+        if (kind === 'hall' || kind === 'lamp') continue;
+        const b = sz(size);
+        const m = new THREE.Mesh(
+          kind === 'cyl'
+            ? new THREE.CylinderGeometry(b[0], b[0], b[1], 32)
+            : new RoundedBoxGeometry(...b, 2, Math.min(0.004 * K, Math.min(...b) * 0.45)),
+          kind === 'strip'
+            ? new THREE.MeshStandardMaterial({
+                color: '#000000',
+                emissive: KITCHEN.strip.colour,
+                emissiveIntensity: 2.5,
+              })
+            : M(key)
+        );
+        m.position.copy(at(-c[0], c[1], depth - c[2]));
+        m.receiveShadow = true;
+        m.userData.far = true;
+        grp.add(m);
+      }
+      const far = new THREE.Mesh(new THREE.PlaneGeometry(14 * K, 3.6 * K), M('wall'));
+      far.position.copy(at(0, 1.8, depth));
+      far.rotation.y = Math.PI;
+      far.userData.far = true;
+      grp.add(far);
+    }
     // the wall, with the doorway cut out of it
-    const wallH = 2.7,
+    const wallH = 3.6, // past the top of an upright frame, so no black void above the cupboards
       wallMat = M('wall');
     const left = new THREE.Mesh(new THREE.PlaneGeometry(12 * K, wallH * K), wallMat);
     left.position.copy(at(hall.x - hall.w / 2 - 6, wallH / 2, 0));
@@ -660,13 +786,14 @@ async function build() {
       grp.add(x);
     }
     // a sealed floor: dark; a soft reflection grounds what stands on it, but it takes little of the studio light
-    const floorMat = M('floor').clone();
-    floorMat.roughness = 0.6;
+    const floorMat = new THREE.MeshPhysicalMaterial({ color: M('floor').color, specularIntensity: 0.12 });
+    floorMat.roughness = 0.75;
     floorMat.envMapIntensity = 0.08;
     M('top').envMapIntensity = 0.06; // the worktop too: a glossy top mirrored the studio, not this dark room
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(16 * K, 12 * K), floorMat);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(16 * K, 20 * K), floorMat);
+    boards(floorMat, 16 / 1.8, 20 / 1.8, 0.42);
     fl.rotation.x = -Math.PI / 2;
-    fl.position.copy(at(0, -0.001, 6));
+    fl.position.copy(at(0, -0.001, 2));
     fl.receiveShadow = true;
     grp.add(fl);
     place.floor = fl;
@@ -688,9 +815,17 @@ async function build() {
       hit = V(),
       ray = new THREE.Ray();
     place.clear = (eye, aims) => {
+      // seen from behind, the run the thing stands in would hide it: the other side of the room shows instead
+      const behind = place.onFloor && eye.z < aims[0].z;
       for (const pc of pieces) {
+        if (place.onFloor && Boolean(pc.o.userData.far) !== behind) {
+          pc.o.visible = false;
+          continue;
+        }
         let d = Number.POSITIVE_INFINITY;
-        for (const aim of aims) {
+        // what the thing stands on is under it, never in front of it: it stays whole however small the thing is
+        const under = pc.box.max.y < 0.004 * K && eye.y > pc.box.max.y;
+        for (const aim of under ? [] : aims) {
           // crossed exactly (a thin wall between two samples is still crossed), else the nearest the line comes
           ray.origin.copy(eye);
           ray.direction.copy(aim).sub(eye);
@@ -716,11 +851,18 @@ async function build() {
    *  tight dark line right at its base. o, half: the footprint's centre and half-size (x, z); round: a disc of
    *  radius half.x instead of a box; y: the surface it stands on. */
   function contact(y, o, half, round, height) {
-    const reach = Math.max(0.06 * K, Math.min(0.45 * K, height * 0.14));
+    // short, and never wider than the thing is: a wide dark skirt reads as a hole the thing floats over
+    const foot = Math.min(half.x, half.y);
+    const reach = Math.min(foot * 0.35, Math.max(0.02 * K, Math.min(0.3 * K, height * 0.07)));
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(half.x * 2 + reach * 4, half.y * 2 + reach * 4),
       new THREE.ShaderMaterial({
-        uniforms: { o: { value: o }, h: { value: half }, r: { value: reach }, tl: { value: 0.02 * K } },
+        uniforms: {
+          o: { value: o },
+          h: { value: half },
+          r: { value: reach },
+          tl: { value: Math.min(0.02 * K, foot * 0.1) },
+        },
         defines: round ? { ROUND: 1 } : {},
         transparent: true,
         depthWrite: false,
@@ -735,11 +877,11 @@ async function build() {
           #endif
             float tight = 1.0 - smoothstep(0.0, tl, sd);
             float pad = 1.0 - smoothstep(-r * 0.3, r, sd);
-            gl_FragColor = vec4(0.0, 0.0, 0.0, max(tight * 0.72, pad * pad * 0.5)); }`,
+            gl_FragColor = vec4(0.0, 0.0, 0.0, max(tight * 0.6, pad * pad * 0.35)); }`,
       })
     );
     m.rotation.x = -Math.PI / 2;
-    m.position.set(o.x, y + 0.004, o.y);
+    m.position.set(o.x, y + Math.min(0.004, foot * 0.01), o.y);
     m.renderOrder = -1;
     m.visible = false;
     scene.add(m);
@@ -753,7 +895,7 @@ async function build() {
     const out = [],
       b = new THREE.Box3();
     group.traverse((o) => {
-      if (!o.isMesh || o.isInstancedMesh || !o.geometry) return;
+      if (!o.isMesh || o.isInstancedMesh || !o.geometry || o.userData.model) return; // a model's foot has its own shape
       const mt = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!mt || mt.isShaderMaterial || mt.opacity < 1) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -798,6 +940,8 @@ async function build() {
   // ---------- the camera rig: sizes and moves as a crew would use them ----------
   const SIZE = { wide: 1.12, medium: 0.92, close: 0.6, insert: 0.42 };
   // In a real room the place is part of the story: a wide shows the room round the thing, as Brain Sized opens.
+  // a tall thing is framed by its own height and width, so a fridge fills an upright frame
+  const TALL_SIZE = { wide: 1.3, medium: 1.0, close: 0.6, insert: 0.42 };
   const ROOM_SIZE = { wide: 2.0, medium: 1.35, close: 0.72, insert: 0.45 };
   const PACE = { quick: [0.7, 1.15], normal: [0.85, 1], slow: [1, 0.75], calm: [0.6, 0.6] };
   const sph = (az, el) =>
@@ -814,9 +958,9 @@ async function build() {
       tight && part
         ? Math.max(
             fit(part.radius) * (size === 'insert' ? 1.25 : 1.7),
-            fit(F.radius) * (size === 'insert' ? 0.34 : 0.48)
+            fit(F.radius) * (F.fit ? 0.12 : size === 'insert' ? 0.34 : 0.48)
           )
-        : fit(F.radius) * (inRoom ? ROOM_SIZE : SIZE)[size];
+        : (F.fit || fit(F.radius)) * (F.fit ? TALL_SIZE : inRoom ? ROOM_SIZE : SIZE)[size];
     dist *= Number(vw.dist) > 0 ? clamp(Number(vw.dist), 0.4, 2.5) : 1;
     const dur = s.dur;
     const [share, far] = PACE[vw.pace] || PACE.normal;
@@ -1248,14 +1392,217 @@ async function build() {
         return geo;
       }
       case 'tube':
-        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.points.map((q) => V(...q))), 80, a, 12);
+        if (p.bend) {
+          // a bent pipe: straight runs with round corners
+          const pts = p.points.map((q) => V(...q)),
+            path = new THREE.CurvePath();
+          let from = pts[0];
+          for (let k = 1; k < pts.length; k++) {
+            const next = pts[k + 1],
+              cut = next ? Math.min(p.bend, pts[k].distanceTo(pts[k - 1]) * 0.49, pts[k].distanceTo(next) * 0.49) : 0;
+            const into = pts[k].clone().lerp(pts[k - 1], cut / Math.max(1e-6, pts[k].distanceTo(pts[k - 1])));
+            path.add(new THREE.LineCurve3(from, into));
+            if (!next) break;
+            from = pts[k].clone().lerp(next, cut / Math.max(1e-6, pts[k].distanceTo(next)));
+            path.add(new THREE.QuadraticBezierCurve3(into, pts[k], from));
+          }
+          return new THREE.TubeGeometry(path, Math.min(900, pts.length * 30), a, 12);
+        }
+        return new THREE.TubeGeometry(
+          new THREE.CatmullRomCurve3(
+            p.points.map((q) => V(...q)),
+            false,
+            'centripetal'
+          ),
+          Math.max(80, p.points.length * 24),
+          a,
+          14
+        );
+      case 'lathe':
+        return new THREE.LatheGeometry(
+          p.points.map((q) => new THREE.Vector2(...q)),
+          96
+        );
+      case 'plate': {
+        const outline = new THREE.Shape(p.points.map((q) => new THREE.Vector2(...q)));
+        for (const [x, y, r] of p.holes || []) {
+          const hole = new THREE.Path();
+          hole.absarc(x, y, Math.abs(r), 0, Math.PI * 2, true);
+          outline.holes.push(hole);
+        }
+        const edge = Math.min(a * 0.2, 0.012);
+        const geo = new THREE.ExtrudeGeometry(outline, {
+          depth: Math.max(0.001, a - 2 * edge),
+          bevelEnabled: true,
+          bevelThickness: edge,
+          bevelSize: edge,
+          bevelOffset: -edge,
+          bevelSegments: 2,
+          curveSegments: 32,
+        });
+        return geo.translate(0, 0, -a / 2 + edge);
+      }
+      case 'coil': {
+        // wire wound round an upright core: [radius, height, wire radius]
+        const n = Math.ceil(p.turns * 18);
+        const pts = Array.from({ length: n + 1 }, (_, k) => {
+          const u = k / n,
+            w = u * p.turns * Math.PI * 2;
+          return V(Math.cos(w) * a, (u - 0.5) * b, Math.sin(w) * a);
+        });
+        return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 2, Math.min(c, a * 0.5), 10);
+      }
+      case 'gear': {
+        // [radius, thickness], lying flat like a disc
+        const outline = new THREE.Shape(),
+          deep = Math.min(a * 0.16, (Math.PI * a) / p.teeth);
+        for (let k = 0; k < p.teeth; k++)
+          [
+            [0, a - deep],
+            [0.28, a - deep],
+            [0.4, a],
+            [0.62, a],
+            [0.74, a - deep],
+          ].forEach(([u, r], j) => {
+            const w = ((k + u) / p.teeth) * Math.PI * 2;
+            outline[k || j ? 'lineTo' : 'moveTo'](Math.cos(w) * r, Math.sin(w) * r);
+          });
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, a * 0.12, 0, Math.PI * 2, true);
+        outline.holes.push(hole);
+        const edge = Math.min(b * 0.12, 0.008);
+        return new THREE.ExtrudeGeometry(outline, {
+          depth: Math.max(0.001, b - 2 * edge),
+          bevelThickness: edge,
+          bevelSize: edge,
+          bevelOffset: -edge,
+          bevelSegments: 2,
+          curveSegments: 24,
+        })
+          .translate(0, 0, -b / 2 + edge)
+          .rotateX(Math.PI / 2);
+      }
+      case 'screw': {
+        // a domed head seen from the front (+z) with a cross cut: [radius]
+        const head = new THREE.LatheGeometry(
+          [
+            [0, 0.42],
+            [0.3, 0.4],
+            [0.62, 0.32],
+            [0.88, 0.16],
+            [1, 0],
+            [1, -0.2],
+          ].map(([r, y]) => new THREE.Vector2(r * a, y * a)),
+          32
+        );
+        return head.rotateX(Math.PI / 2);
+      }
+      case 'print':
+        return new THREE.PlaneGeometry(a, b);
       default:
         // the realistic look rounds every box a little: a real case, door or panel has no knife edges
         return REAL ? new RoundedBoxGeometry(a, b, c, 2, Math.min(a, b, c) * 0.3) : new THREE.BoxGeometry(a, b, c);
     }
   }
+  // Words printed on a thing (a brand plate, a part number, a dial's marks): ink on nothing, lit like the rest.
+  function printMaterial(p) {
+    const k = document.createElement('canvas'),
+      x = k.getContext('2d'),
+      ratio = clamp(p.size[0] / p.size[1], 0.2, 12);
+    k.height = 128;
+    k.width = Math.round(128 * ratio);
+    let px = 104;
+    const font = () => {
+      x.font = `600 ${px}px "Segoe UI", "Helvetica Neue", Arial, sans-serif`;
+    };
+    font();
+    while (px > 12 && x.measureText(p.text).width > k.width * 0.94) {
+      px -= 4;
+      font();
+    }
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = '#ffffff';
+    x.fillText(p.text, k.width / 2, 68);
+    const map = new THREE.CanvasTexture(k);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    return new THREE.MeshStandardMaterial({
+      map,
+      color: col(p.color || '#2a2d33'),
+      transparent: true,
+      roughness: 0.6,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+  }
+  // Materials named for what a thing is made of: its own shine, its own grain, its own handling marks.
+  const surface = (o, layers) =>
+    REAL
+      ? layered(new THREE.MeshPhysicalMaterial(o), { scale: 0.5, ...layers })
+      : new THREE.MeshStandardMaterial({
+          flatShading: FLAT,
+          color: o.color,
+          roughness: o.roughness,
+          metalness: (o.metalness ?? 0) * 0.35, // the drawn looks have no room for a full metal to mirror: it went black
+        });
+  const MADE_OF = {
+    steel: (c) =>
+      surface(
+        { color: col(c || '#b9bcc0'), metalness: 1, roughness: 0.34 },
+        { color: 0.03, rough: 0.4, bump: 0.05, fine: 0.9, cavity: 0.2, stretch: [1, 26, 26] }
+      ),
+    chrome: (c) =>
+      surface(
+        { color: col(c || '#d6d8db'), metalness: 1, roughness: 0.09 },
+        { color: 0.01, rough: 0.5, bump: 0.01, cavity: 0.15 }
+      ),
+    copper: (c) =>
+      surface(
+        { color: col(c || '#b87455'), metalness: 1, roughness: 0.27 },
+        { color: 0.12, rough: 0.45, bump: 0.05, cavity: 0.4 }
+      ),
+    brass: (c) =>
+      surface(
+        { color: col(c || '#c9a04e'), metalness: 1, roughness: 0.25 },
+        { color: 0.08, rough: 0.4, bump: 0.04, cavity: 0.35 }
+      ),
+    cast: (c) =>
+      surface(
+        { color: col(c || '#7d8186'), metalness: 0.85, roughness: 0.6 },
+        { scale: 0.12, color: 0.1, rough: 0.25, bump: 0.55, fine: 1, cavity: 0.5 }
+      ),
+    rubber: (c) =>
+      surface(
+        { color: col(c || '#1b1c1e'), roughness: 0.78, sheen: 0.4, sheenRoughness: 0.6 },
+        { scale: 0.2, color: 0.12, rough: 0.12, bump: 0.3, fine: 0.8, cavity: 0.35 }
+      ),
+    plastic: (c) =>
+      surface(
+        { color: col(c || '#d8d9d6'), roughness: 0.46, clearcoat: 0.15, clearcoatRoughness: 0.5 },
+        { scale: 0.09, color: 0.03, rough: 0.2, bump: 0.16, fine: 1, cavity: 0.3 }
+      ),
+    enamel: (c) =>
+      surface(
+        { color: col(c || '#eceae4'), roughness: 0.4, clearcoat: 0.8, clearcoatRoughness: 0.14 },
+        { color: 0.025, rough: 0.25, bump: 0.05, fine: 0.4, cavity: 0.3 }
+      ),
+    board: (c) =>
+      surface(
+        { color: col(c || '#14532f'), roughness: 0.42, clearcoat: 0.45, clearcoatRoughness: 0.25 },
+        { scale: 0.1, color: 0.16, rough: 0.3, bump: 0.1, fine: 1, cavity: 0.3 }
+      ),
+    wood: (c) =>
+      surface(
+        { color: col(c || '#7a4f30'), roughness: 0.55, clearcoat: 0.2, clearcoatRoughness: 0.4 },
+        { scale: 0.7, color: 0.42, rough: 0.25, bump: 0.12, fine: 1, cavity: 0.2, stretch: [1, 14, 14] }
+      ),
+  };
   function partMaterial(p) {
     const c = p.color;
+    if (p.shape === 'print') return printMaterial(p);
+    if (MADE_OF[p.mat]) return MADE_OF[p.mat](c);
     switch (p.mat) {
       case 'metal':
         return mats.metal(c || '#b8bdc5', { roughness: 0.38 });
@@ -1328,22 +1675,107 @@ async function build() {
     return grp;
   }
 
+  // ---------- a real 3D model from the library (Studio-Core models.js): one piece of it, or all of it ----------
+  function modelMesh(p) {
+    const root = MODELS[p.model];
+    const node = p.piece ? root.getObjectByName(p.piece) : root;
+    const grp = new THREE.Group();
+    const own = [];
+    const piece = (node || root).clone(true);
+    piece.traverse((o) => {
+      if (!o.isMesh) return;
+      o.userData.model = true;
+      shadow(o);
+      const list = [].concat(o.material).map((m) => {
+        const c = m.clone();
+        c.userData = { solid: c.opacity, rest: c.emissive?.clone(), power: c.emissiveIntensity ?? 0 };
+        if (c.transparent || c.opacity < 1) {
+          c.transparent = true;
+          c.depthWrite = false;
+          o.castShadow = false; // a glass shelf does not black out what is under it
+        }
+        own.push(c);
+        return c;
+      });
+      o.material = list.length === 1 ? list[0] : list;
+    });
+    grp.add(piece);
+    grp.scale.setScalar(K * p.scale);
+    grp.userData.mats = own;
+    return grp;
+  }
+
   function buildObject(s, _i) {
     const g = new THREE.Group(),
       byId = {},
       items = [];
     for (const p of s.parts || []) {
+      if (p.shape === 'model') {
+        if (!MODELS[p.model]) continue;
+        const mesh = modelMesh(p),
+          holder = new THREE.Group();
+        holder.add(mesh);
+        holder.position.set(...p.at);
+        holder.rotation.set(p.rot[0] * DEG, p.rot[1] * DEG, p.rot[2] * DEG);
+        g.add(holder);
+        items.push({
+          p,
+          holder,
+          mesh,
+          mat: mesh.userData.mats[0],
+          mats: mesh.userData.mats,
+          home: V(...p.at),
+          rest: holder.quaternion.clone(),
+        });
+        continue;
+      }
       const mat = partMaterial(p);
       if (p.hide != null) {
         mat.transparent = true;
       }
+      if (p.shape === 'lathe') mat.side = THREE.DoubleSide;
       const mesh = p.shape === 'shell' ? shellMesh(p, mat) : shadow(new THREE.Mesh(partGeometry(p), mat));
+      if (p.shape === 'print') mesh.castShadow = false;
+      if (p.shape === 'screw') {
+        const cut = new THREE.MeshStandardMaterial({ color: '#08090a', roughness: 0.9 });
+        for (const w of [0, Math.PI / 2]) {
+          const slot = new THREE.Mesh(new THREE.BoxGeometry(p.size[0] * 1.05, p.size[0] * 0.2, p.size[0] * 0.2), cut);
+          slot.position.z = p.size[0] * 0.36;
+          slot.rotation.z = w + 0.35;
+          mesh.add(slot);
+        }
+      }
       const holder = new THREE.Group();
       holder.add(mesh);
+      if (p.repeat) {
+        const { n, n2, step, step2, ring } = p.repeat;
+        for (let k = 0; k < n * n2; k++) {
+          const one = k ? mesh.clone() : mesh,
+            i = k % n,
+            j = Math.floor(k / n);
+          if (ring) {
+            const w = (i / n) * Math.PI * 2;
+            one.position.set(Math.cos(w) * ring, 0, Math.sin(w) * ring);
+            one.rotation.y = -w;
+          } else one.position.set(step[0] * i, step[1] * i, step[2] * i);
+          one.position.add(V(step2[0] * j, step2[1] * j, step2[2] * j));
+          if (k) holder.add(one);
+        }
+      }
       holder.position.set(...p.at);
       holder.rotation.set(p.rot[0] * DEG, p.rot[1] * DEG, p.rot[2] * DEG);
       g.add(holder);
-      items.push({ p, holder, mesh, mat, home: V(...p.at) });
+      items.push({ p, holder, mesh, mat, home: V(...p.at), rest: holder.quaternion.clone() });
+    }
+    // A part fixed on another one hangs on it, where it stands: a door takes its handle and its seal with it.
+    g.updateMatrixWorld(true);
+    for (const it of items) {
+      const base = it.p.on && items.find((x) => x.p.id === it.p.on);
+      if (!base) continue;
+      base.holder.attach(it.holder);
+      it.home.copy(it.holder.position);
+      it.rest.copy(it.holder.quaternion);
+      it.hung = true;
     }
     g.updateMatrixWorld(true);
     const box = new THREE.Box3();
@@ -1355,7 +1787,12 @@ async function build() {
     }
     const size = box.getSize(V());
     const centre = box.getCenter(V());
-    const radius = Math.max(0.5, Math.max(size.x, size.y, size.z * 0.8) * 0.55);
+    const radius = Math.max(items.some((it) => it.mats) ? 0.1 : 0.5, Math.max(size.x, size.y, size.z * 0.8) * 0.55);
+    const tall =
+      REAL && size.y > size.x * 1.25
+        ? Math.max((Math.hypot(size.x, size.z) * 0.46) / (tanH * boxW * 0.9), size.y / 2 / (tanV * boxH * 0.9)) +
+          size.z / 2
+        : 0;
     // Dots that run along what flows: a current, a wave bouncing between walls, heat leaving.
     const flows = (s.flows || []).map((f, k) => {
       const curve = new THREE.CatmullRomCurve3(
@@ -1387,6 +1824,8 @@ async function build() {
       return { f, curve, inst, line, len: curve.getLength(), seed: k };
     });
     const m4 = new THREE.Matrix4(),
+      swing = new THREE.Quaternion(),
+      euler = new THREE.Euler(),
       tmp = V(),
       tan = V(),
       nrm = V();
@@ -1406,7 +1845,7 @@ async function build() {
     return {
       group: g,
       aperture: 0.012,
-      frame: { centre, radius, byId },
+      frame: { centre, radius, byId, fit: tall },
       update(lt, t) {
         g.scale.setScalar(0.96 + 0.04 * land(lt / 0.7));
         for (const it of items) {
@@ -1422,14 +1861,33 @@ async function build() {
             const q = inOut((t - (p.move.at ?? s.at + 0.6)) / 0.9);
             pos.lerp(V(...p.move.to), q);
           }
+          // swing about a hinge: a door, a lid, a hand on a dial
+          if (p.turn) {
+            const q = inOut((t - (p.turn.at ?? s.at + 0.6)) / 1.1);
+            swing.setFromEuler(euler.set(p.turn.to[0] * DEG * q, p.turn.to[1] * DEG * q, p.turn.to[2] * DEG * q));
+            if (!it.hung)
+              pos
+                .sub(tmp.set(...p.turn.pivot))
+                .applyQuaternion(swing)
+                .add(tmp);
+            it.holder.quaternion.copy(swing).multiply(it.rest);
+          }
           it.holder.position.copy(pos);
           if (p.spin) it.holder.rotation.y = p.rot[1] * DEG + p.spin * DEG * Math.max(0, t - s.at);
           // leave: the case comes off (a cutaway) and the inside shows
           if (p.hide != null) {
             const q = 1 - ease((t - p.hide) / 0.5);
-            it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
             it.holder.visible = it.holder.visible && q > 0.01;
-            it.mat.depthWrite = q > 0.98;
+            if (it.mats)
+              for (const m of it.mats) {
+                m.transparent = m.userData.solid < 1 || q < 0.98;
+                m.opacity = m.userData.solid * q;
+                m.depthWrite = m.userData.solid === 1 && q > 0.98;
+              }
+            else {
+              it.mat.opacity = (p.mat === 'glass' ? 0.32 : 1) * q;
+              it.mat.depthWrite = q > 0.98;
+            }
             const ln = it.mesh.userData.liner;
             if (ln) {
               ln.transparent = true;
@@ -1438,7 +1896,14 @@ async function build() {
             }
           }
           // light up: the part that does the work glows from its cue and keeps breathing
-          if (p.glow != null && it.mat.emissive) {
+          if (p.glow != null && it.mats) {
+            const q = ease((t - p.glow) / 0.4);
+            for (const m of it.mats) {
+              if (!m.emissive) continue;
+              m.emissive.copy(m.userData.rest).lerp(col(p.color || T.accent), q);
+              m.emissiveIntensity = lerp(m.userData.power, 0.35 * (0.85 + 0.3 * Math.sin((t - p.glow) * 5.5)), q);
+            }
+          } else if (p.glow != null && it.mat.emissive) {
             const q = ease((t - p.glow) / 0.4);
             if (q > 0) {
               it.mat.emissive.copy(col(p.mat === 'glow' ? p.color || T.accent : T.accent));
@@ -1888,9 +2353,10 @@ async function build() {
     base = new THREE.Vector3();
   const N = Math.max(1, D.samples || 12),
     fps = D.fps || 30,
-    shutter = 0.5;
+    shutter = D.shutter ?? 0.5;
   const GOLD = 2.399963;
-  const KEY_DIR = V(-4, 7, 5).normalize();
+  const KEY_DIR = V(-4, 7, 5).normalize(),
+    KEY_FRONT = KEY_DIR.clone();
 
   function pose(shot, t, k) {
     const lt = t - shot.s.at;
@@ -1907,7 +2373,7 @@ async function build() {
     wall.visible = !REAL && !inPlace;
     bars.visible = !REAL && !inPlace && (!shot.subject || shot.s.type === 'particles');
     dust.visible = !REAL;
-    hemi.intensity = REAL ? (inPlace ? 0.35 : 0.7) : inPlace ? 0.55 : 0.32;
+    hemi.intensity = REAL ? (inPlace ? 0.5 : 0.35) : inPlace ? 0.55 : 0.32;
     shot.update(lt, t, shot.s.dur);
     if (REAL && shot.pads) for (const c of shot.pads) c.pad.visible = shownIn(c.src, shot.group);
     moveDust(t);
@@ -1919,6 +2385,13 @@ async function build() {
     camera.position.copy(base);
     camera.lookAt(look);
     if (REAL && shot.place?.clear) shot.place.clear(base, shot.frame ? [look, shot.frame.centre] : [look]);
+    if (REAL) {
+      // the lamps stand with the camera: a thing seen from behind is lit from behind too, for the whole shot
+      if (shot.back === undefined) shot.back = Boolean(shot.frame) && base.z < look.z - 0.2 * base.distanceTo(look);
+      const f = shot.back ? -1 : 1;
+      KEY_DIR.set(KEY_FRONT.x * f, KEY_FRONT.y, KEY_FRONT.z * f);
+      rim.position.set(5 * f, 3.5, -7 * f);
+    }
     const focus = shot.subject ? new THREE.Vector3(...(shot.focus || c.look)) : look;
     if (!REAL && k !== null && N > 1) {
       // A point on the lens. The focus point stays where it is, so only what is off its plane spreads.
@@ -2031,6 +2504,36 @@ async function build() {
     e[9] += s9;
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   }
+  /** Move the two shadow lights to where sample k has them: the key over the face of a soft box, the dome light to its
+   *  own point of the sky. The same for every frame, so nothing flickers. */
+  function lightSample(shot, k, n) {
+    const c0 = shot.frame?.centre || look,
+      r = shot.frame ? shot.frame.radius * 1.6 : 6;
+    const a = 2 * Math.PI * halton(k + 1, 3),
+      u = halton(k + 1, 2);
+    const side = V(0, 1, 0).cross(KEY_DIR).normalize(),
+      rise = KEY_DIR.clone().cross(side);
+    const wide = n > 1 ? 0.2 * Math.sqrt(u) : 0;
+    key.position
+      .copy(KEY_DIR)
+      .addScaledVector(side, Math.cos(a) * wide)
+      .addScaledVector(rise, Math.sin(a) * wide)
+      .normalize()
+      .multiplyScalar(r * 6)
+      .add(c0);
+    const up1 = n > 1 ? Math.sqrt(1 - 0.92 * ((k + 0.5) / n)) : 0.9, // even over the dome, weighted to the top
+      b = k * GOLD + 0.7,
+      flat = Math.sqrt(1 - up1 * up1);
+    dome.target.position.copy(c0);
+    dome.position
+      .set(Math.cos(b) * flat, up1, Math.sin(b) * flat)
+      .multiplyScalar(r * 6)
+      .add(c0);
+    const from = key.shadow.camera,
+      sc = dome.shadow.camera;
+    for (const e of ['left', 'right', 'top', 'bottom', 'near', 'far']) sc[e] = from[e];
+    sc.updateProjectionMatrix();
+  }
   const fwd = V(),
     corner = V();
   function realFrame(shot, t) {
@@ -2038,6 +2541,7 @@ async function build() {
       pose(shot, t + plan[k].dt, null);
       if (k === 0 && shot.subject && shot.frame) shot.nowBox = visibleBox(shot.group, shot.nowBox);
       if (acc) lens(shot, plan[k]);
+      lightSample(shot, k, plan.length);
       renderer.render(scene, camera);
       camera.updateProjectionMatrix();
       if (acc) acc.add(1 / plan.length, k === 0);

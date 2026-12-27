@@ -39,7 +39,10 @@ function rng(seed) {
   };
 }
 
-/** The pauses in a narration: silences between words of at least `gap` seconds, after the first second. */
+/**
+ * The reveals in a narration: its longest silences of at least `gap` seconds, after the first second. A slow voice rests
+ * after every sentence, so only the longest count: about one in ten seconds, four seconds or more apart.
+ */
 export function findReveals(words = [], { gap = 0.5, duration = Infinity } = {}) {
   const out = [];
   for (let i = 1; i < words.length; i++) {
@@ -48,7 +51,12 @@ export function findReveals(words = [], { gap = 0.5, duration = Infinity } = {})
     if (Number.isFinite(a) && Number.isFinite(b) && b - a >= gap && a > 1 && b < duration)
       out.push({ start: a, end: b });
   }
-  return out;
+  const end = Number(words.at(-1)?.e ?? words.at(-1)?.end) || 0;
+  const kept = [];
+  for (const r of [...out].sort((x, y) => y.end - y.start - (x.end - x.start)))
+    if (kept.length < Math.max(1, Math.round(end / 10)) && kept.every((k) => Math.abs(k.start - r.start) >= 4))
+      kept.push(r);
+  return kept.sort((x, y) => x.start - y.start);
 }
 
 /**
@@ -176,10 +184,10 @@ export function makeScore({
 }
 
 /** Write stereo samples as a 16-bit WAV, the peak at -1 dBFS. */
-export function writeStereoWav(file, left, right) {
+export function writeStereoWav(file, left, right, { level = true } = {}) {
   let peak = 0;
   for (let i = 0; i < left.length; i++) peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
-  const k = peak > 0 ? 0.891 / peak : 1;
+  const k = level && peak > 0 ? 0.891 / peak : 1;
   const n = left.length;
   const buf = Buffer.alloc(44 + n * 4);
   buf.write('RIFF', 0);

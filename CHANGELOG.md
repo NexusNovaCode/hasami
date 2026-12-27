@@ -3,6 +3,12 @@
 ## Unreleased
 
 - A cold read for videos made from words: before the voice is recorded, a fresh AI that knows nothing about the subject hears the script once and says where it was lost or bored; those lines are rewritten once. It adds up to two short AI calls to a first version. Turn it off in a style with `"cold_read": false`.
+- A free, more lively voice for people with an NVIDIA graphics card: describe the narrator in words and Qwen3-TTS makes it, on your computer (`hasami voice use qwen`).
+- 3D scenes look much more real. Light comes from everywhere, so gaps and corners go softly dark. Things are made of real materials (brushed steel, copper, enamel, rubber, wood), objects can have up to 90 parts with screws, coils, gears and printed plates, and doors swing on hinges. The desk and the kitchen floor are real wood.
+- A new place, `kitchen`: a fridge or a washer stands on the floor at its real size.
+- Your own 3D models in scenes: `hasami models add <file.glb>`.
+- Real sounds of what is on screen (a motor, a switch), made from words by a sound maker you install: docs/SOUNDS.md. Off until you set one up.
+- Fewer deep hits: a slow voice that rests after every sentence no longer gets a thud at each rest, only at its longest pauses.
 - `hasami frames --cuts` shows the frames around every cut, so a flash or a jump is easy to see.
 - The check points out a line said twice in a row (a false start the cut kept).
 - Claude Opus 5.6 and Sonnet 5.6 for people using an Anthropic key, with a choice of effort. Long answers no longer time out, and an answer that was cut short says so.

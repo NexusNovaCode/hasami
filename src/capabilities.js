@@ -4,10 +4,11 @@ import path from 'node:path';
 import { findBrowser } from './browser.js';
 import { getSecret } from './config.js';
 import { ffmpegPath } from './ffmpeg.js';
+import { soundMaker } from './foley.js';
 import { matteTool } from './matte.js';
 import { activeProvider } from './providers.js';
 import { findLocalTranscriber, transcriberStatus } from './transcribe.js';
-import { localReady, voiceStatus } from './tts.js';
+import { localReady, voiceOptions, voiceStatus } from './tts.js';
 import { exists, home, ROOT, readJson, run, which } from './util.js';
 
 function expand(p) {
@@ -75,10 +76,16 @@ export async function capabilities() {
     } else if (d.special === 'local-voice') {
       ready = localReady();
       detail = ready && voiceStatus().kind === 'local' ? 'in use' : '';
+    } else if (d.special === 'qwen-voice') {
+      ready = voiceOptions().some((o) => o.id === 'qwen' && o.ready);
+      detail = ready && voiceStatus().kind === 'qwen' ? 'in use' : '';
     } else if (d.special === 'system-voice') {
       const v = voiceStatus();
       ready = v.kind !== 'none';
       detail = v.kind === 'system' ? v.label : '';
+    } else if (d.config === 'sound.command') {
+      ready = Boolean(soundMaker());
+      detail = ready ? 'set as sound.command' : '';
     } else if (d.config === 'matte.command') {
       // A masking tool is ready when the person's matte.command runs it (docs/MATTING.md).
       const cmd = matteTool()?.command || '';

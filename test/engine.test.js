@@ -105,8 +105,8 @@ test('built objects are cleaned: unknown shapes, wild sizes and times outside th
   assert.equal(s.parts.length, 2);
   const [a, b] = s.parts;
   assert.equal(a.shape, 'box');
-  assert.deepEqual(a.size, [6, 0.01, 1]);
-  assert.equal(a.at[1], 6);
+  assert.deepEqual(a.size, [12, 0.002, 1]);
+  assert.equal(a.at[1], 12);
   assert.equal(a.mat, 'satin');
   assert.equal(a.color, undefined);
   assert.equal(a.show, 0);
@@ -165,6 +165,14 @@ test("the score finds the narrator's pauses and is the same every time", () => {
     { w: 'd', s: 3.6, e: 4.4 },
   ];
   assert.deepEqual(findReveals(words, { gap: 0.5 }), [{ start: 2.0, end: 2.9 }]);
+  // A voice that rests after every sentence is not a video full of reveals.
+  const slow = Array.from({ length: 20 }, (_, i) => ({ w: 'x', s: i * 1.5, e: i * 1.5 + (i === 9 ? 0.4 : 0.9) }));
+  const few = findReveals(slow, { gap: 0.5 });
+  assert.equal(few.length, 3);
+  assert.ok(
+    few.some((r) => r.start === 13.9),
+    'the longest pause is one of them'
+  );
   const a = makeScore({ duration: 5, words, seed: 3 });
   const b = makeScore({ duration: 5, words, seed: 3 });
   assert.equal(a.left.length, 5 * 48000);

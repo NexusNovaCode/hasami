@@ -1,6 +1,8 @@
 // What the model reads when a video is made from words alone: first the script, then the pictures.
 import path from 'node:path';
 import { askJson, methodsBlock, recentBlock, referenceBlock, styleBlock } from './agent.js';
+import { soundMaker } from './foley.js';
+import { modelsText } from './models.js';
 import { phrases } from './plan.js';
 import { ask } from './providers.js';
 import { extractJson, ROOT, readText } from './util.js';
@@ -113,6 +115,11 @@ export async function planScenes(ctx, opts = {}) {
     `The narration is recorded (${ctx.duration.toFixed(1)} s). Choose what is on screen at every moment. The picture shows what the voice is saying at that moment; it does not repeat the sentence as text.`,
     `# The narration, with the time each phrase is spoken\n${lines}`,
     `# The scene kit\n${knowledge('scenes.md')}`,
+    modelsText(),
+    soundMaker()
+      ? `# Real sounds
+A sound maker is set up. A scene may carry the real sound of what it shows: "sounds": [{ "at": 9.2, "say": "a fridge motor starting with a soft thunk, then a low hum", "seconds": 2.5, "level": -16 }]. Three to six in the whole video, only where the picture shows the thing that makes it, on the word that names it. Say one sound with its shape ("one firm click", "three short beeps"). "level" is dB against the voice: about -12 for a click or a clunk in a pause, -22 to -26 for a hum under words.`
+      : '',
     methodsBlock(['DIRECTING.md', 'MOTION.md']),
     `# Frame\n${ctx.format.width}x${ctx.format.height}. Captions of the narration are burned in under the scenes by the renderer, so a scene never needs to repeat the spoken sentence.`,
     `# Pictures in the project you may use in "image" scenes\n${pictures || '(none)'}`,

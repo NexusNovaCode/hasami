@@ -737,6 +737,11 @@ async function voiceDialog() {
                 return;
               }
               if (o.key && !o.ready) return keyForm(o);
+              if (o.id === 'qwen' && !o.ready) {
+                note.textContent =
+                  'Qwen is a free, open voice model you can describe in words. It needs an NVIDIA graphics card and is set up once from the terminal: the steps are in docs/PROVIDERS.md, or ask your agent to do it.';
+                return;
+              }
               await post({ engine: o.id }).catch(fail);
               note.textContent = o.untested
                 ? `${o.name} is wired from its documentation but the authors have not run it yet. Press "Hear it" to check.`
@@ -776,7 +781,9 @@ async function voiceDialog() {
                     ? 'add a key'
                     : o.id === 'local'
                       ? 'install'
-                      : 'not found'
+                      : o.id === 'qwen'
+                        ? 'how to'
+                        : 'not found'
           )
         );
       })
