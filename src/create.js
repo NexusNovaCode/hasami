@@ -103,6 +103,7 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
   let reply = (await planFilm(ask, { provider, signal: opts.signal })).data;
   if (reply.new_script && String(reply.new_script).trim()) return { film: null, reply };
   let best = null; // the last plan that could be built, with how much was wrong with it
+  let broken = 0; // plans that could not be built are mended first, and do not use up a look at the pictures
   for (let n = 1; n <= rounds; n++) {
     const film = { places: reply.places };
     let errors = checkFilm(film, narration.words, duration).join('\n');
@@ -111,7 +112,7 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
       emit({
         step: 'film',
         state: 'working',
-        text: n === 1 ? 'Building the places and looking at every shot' : 'Looking again',
+        text: n + broken === 1 ? 'Building the places and looking at every shot' : 'Looking again',
       });
       const dir = prepareFilm(projectDir, film, { words: narration.words, duration, media: ctx.media });
       seen = await lookFilm(dir, {
@@ -122,7 +123,8 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
       if (seen.error) errors = seen.error;
       else if (!best || seen.fix.length <= best.faults) best = { film, reply, faults: seen.fix.length };
     }
-    if (n === rounds) break;
+    if (errors && ++broken <= 3) n--;
+    else if (n === rounds) break;
     emit({
       step: 'film',
       state: 'working',

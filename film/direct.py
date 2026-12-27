@@ -20,11 +20,12 @@ MOST = 6000      # calls in one film
 
 
 class Wrong(ValueError): pass
+class NotYet(Wrong): pass      # a name nothing has yet: the step waits until something does
 
 
 class Film:
     def __init__(s, plan, root, media):
-        s.plan, s.root, s.media, s.things, s.n, s.where = plan, root, media, {}, 0, ''
+        s.plan, s.root, s.media, s.things, s.n, s.where = plan, root, media, {}, 0, ''; s.bad, s.lost = [], set()
 
     # ---- values
     def value(s, v, var):
@@ -55,7 +56,8 @@ class Film:
     def get(s, name):
         """dave, or lamp.light for one part of a thing that has parts."""
         a, _, b = str(name).partition('.')
-        if a not in s.things: raise Wrong('nothing is called "%s" yet. Give it a name with "as" before it is used' % a)
+        if a not in s.things:
+            e = NotYet('nothing is called "%s". Give the thing that name with "as"' % a); e.name = a; raise e
         got = s.things[a]
         if not b: return got
         if isinstance(got, dict) and b in got: return got[b]
@@ -84,7 +86,32 @@ class Film:
             s.things[str(c['as'])] = got
         return got
 
+    def fault(s, e):
+        """Note what is wrong and go on, so one look at the plan finds every mistake. What follows from one is not said twice."""
+        if getattr(e, 'name', None) in s.lost and isinstance(e, NotYet): return
+        s.bad.append('at %s: %s' % (s.where, e if isinstance(e, Wrong) else '%s: %s' % (type(e).__name__, str(e)[:300])))
+
+    def step(s, c, var, last=False):
+        """One call. False when it names something that is not there yet and may still come."""
+        try: s.call(c, var)
+        except NotYet as e:
+            if not last: return False
+            s.where = str(c.get('call')); s.fault(e); s.lost.add(str(c.get('as')))
+        except Exception as e: s.fault(e); s.lost.add(str(c.get('as')))
+        return True
+
     def make(s, L, var, deep=0):
+        """Do the steps in order. One that is early (he looks at her before she is there) is done as soon as it can be."""
+        wait = s.steps(L, var, deep)
+        while wait:
+            still = [(c, v) for c, v in wait if not s.step(c, v)]
+            if len(still) == len(wait): break
+            wait = still
+        if deep: return wait
+        for c, v in wait: s.step(c, v, last=True)
+
+    def steps(s, L, var, deep):
+        wait = []
         for c in L or []:
             if not isinstance(c, dict): raise Wrong('every step is {"call": ...}, {"each": ...} or {"group": ...}')
             if 'each' in c:
@@ -92,21 +119,28 @@ class Film:
                 names = c['each'] if isinstance(c['each'], list) else [c['each']]
                 for row in c.get('in', []):
                     row = row if isinstance(c['each'], list) else [row]
-                    s.make(c.get('do'), {**var, **dict(zip(names, [s.value(x, var) for x in row]))}, deep + 1)
+                    wait += s.make(c.get('do'), {**var, **dict(zip(names, [s.value(x, var) for x in row]))}, deep + 1)
             elif 'group' in c:
-                with kit.group(str(c['group'])[:40]): s.make(c.get('do'), var, deep + 1)
-            else: s.call(c, var)
+                with kit.group(str(c['group'])[:40]): wait += s.make(c.get('do'), var, deep + 1)
+            elif not s.step(c, var): wait.append((c, var))
+        return wait
 
     def shoot(s, place):
         for n, h in enumerate(place.get('shots') or []):
-            s.where = 'shot "%s"' % h.get('name', n + 1); v = lambda k: s.value(h[k], {})
-            start = 1 if h.get('on') in (None, 'start') else int(v('on')) if not isinstance(h['on'], str) else kit.when(h['on'])
-            kw = {k: v(k) for k in ('to', 'look_to', 'lens', 'f', 'focus', 'focus_to', 'light', 'roll', 'drift', 'ease', 'via', 'lens_to') if h.get(k) is not None}
-            hide = [(s.get(x) if str(x).partition('.')[0] in s.things else str(x)) for x in h.get('hide', [])]
-            if h.get('aim'):
-                a = dict(h['aim']); t = s.value(a.pop('at'), {}); got = kit.aim(t, **{k: s.value(x, {}) for k, x in a.items() if k in ('side', 'up', 'fill', 'lens', 'part', 'shift', 'f', 'wide')}); at, look = got['at'], got['look']; kw.setdefault('lens', got['lens'])
-            else: at, look = v('at'), v('look')
-            kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24] or 'shot', start, at, look, hide=hide, **kw)
+            s.where = 'shot "%s"' % h.get('name', n + 1)
+            try: s.frame(h)
+            except Exception as e: s.fault(e)
+
+    def frame(s, h):
+        # one shot: where the camera is, what it looks at, what is hidden
+        v = lambda k: s.value(h[k], {})
+        start = 1 if h.get('on') in (None, 'start') else int(v('on')) if not isinstance(h['on'], str) else kit.when(h['on'])
+        kw = {k: v(k) for k in ('to', 'look_to', 'lens', 'f', 'focus', 'focus_to', 'light', 'roll', 'drift', 'ease', 'via', 'lens_to') if h.get(k) is not None}
+        hide = [(s.get(x) if str(x).partition('.')[0] in s.things else str(x)) for x in h.get('hide', [])]
+        if h.get('aim'):
+            a = dict(h['aim']); t = s.value(a.pop('at'), {}); got = kit.aim(t, **{k: s.value(x, {}) for k, x in a.items() if k in ('side', 'up', 'fill', 'lens', 'part', 'shift', 'f', 'wide')}); at, look = got['at'], got['look']; kw.setdefault('lens', got['lens'])
+        else: at, look = v('at'), v('look')
+        kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24] or 'shot', start, at, look, hide=hide, **kw)
 
     def run(s):
         seen = set()
@@ -116,6 +150,7 @@ class Film:
             if name not in seen: kit.mood(p.get('mood', 'mid')); g = p.get('grade') or ['muted', .6]; g = g if isinstance(g, list) else [g]; kit.grade(*g[:2])
             seen.add(name)
             s.make(p.get('make'), {}); s.shoot(p)
+        if s.bad: raise Wrong('; '.join(dict.fromkeys(s.bad[:12])))
         S = sorted(kit.FILM['shots'], key=lambda x: x.start)
         if not S: raise Wrong('the plan has no shots')
         kit.FILM['shots'][:] = S
@@ -164,5 +199,5 @@ def film(root):
     if lost: raise SystemExit('PLAN: ' + '; '.join(lost[:12]))
     f = Film(plan, root, json.load(open(os.path.join(root, 'media.json'), encoding='utf-8')))
     try: f.run()
-    except Wrong as e: raise SystemExit('PLAN: at %s: %s' % (f.where, e))
+    except Wrong as e: raise SystemExit('PLAN: ' + (str(e) if f.bad else 'at %s: %s' % (f.where, e)))
     except Exception as e: raise SystemExit('PLAN: at %s: %s: %s' % (f.where, type(e).__name__, str(e)[:300]))
