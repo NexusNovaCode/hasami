@@ -25,6 +25,7 @@ import { activeProvider } from './providers.js';
 import { renderScenes, validateScenes } from './scenes.js';
 import { findReveals, makeScore, writeStereoWav } from './score.js';
 import { eventsFromScenes, placeSfx, writeKit } from './sfx.js';
+import { spellAs } from './spell.js';
 import { transcribe, transcriberStatus } from './transcribe.js';
 import { estimateWords, speak, spokenText, voiceStatus } from './tts.js';
 import { exists } from './util.js';
@@ -50,6 +51,7 @@ function ownNarration(media) {
 async function recordVoice(projectDir, script, emit, voiceOpts = {}, signal = undefined) {
   let media = await loadMedia(projectDir);
   let name = ownNarration(media);
+  const own = Boolean(name);
   if (name) emit({ step: 'voice', state: 'done', text: `Using your recording: ${name}` });
   else {
     const voice = voiceStatus();
@@ -71,6 +73,10 @@ async function recordVoice(projectDir, script, emit, voiceOpts = {}, signal = un
     emit({ step: 'hear', state: 'working', text: 'Timing every word' });
     const tr = await transcribe(path.join(projectDir, 'media', name), { signal });
     words = tr?.words;
+    if (words?.length && !own) {
+      words = spellAs(words, spokenText(script));
+      Object.assign(tr, { words, text: words.map((x) => x.w).join(' ') });
+    }
     if (words?.length) saveTranscript(projectDir, name, tr);
   }
   if (!words?.length) {
