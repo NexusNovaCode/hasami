@@ -65,6 +65,9 @@ def pick(S, names):
     n = [x.strip() for x in names.split(',')]; bad = [x for x in n if x not in [s.name for s in S]]
     if bad: stop('No shot called %s. There are: %s' % (', '.join(bad), ', '.join(s.name for s in S)))
     return [s for s in S if s.name in n]
+def detail(a):
+    """How crisp the crispest edges of a picture are: 0 for a blur, about .07 for a bare wall in focus, .15 and up for a normal shot."""
+    import render; np = render.np; k = 180 / min(a.shape[:2]); g = render.shrink(a, max(1, round(a.shape[1] * k)), max(1, round(a.shape[0] * k))).mean(2); d = abs(np.diff(g, axis=0))[:, :-1] + abs(np.diff(g, axis=1))[:-1]; return float(np.percentile(d, 99.5))
 def look(root, a):
     F = build(root, True); import render; S = F['shots']
     for s in S: say("SHOT %-12s frames %d-%d  (%.1f to %.1f s)  %s" % (s.name, s.start, s.stop, (s.start - 1) / FPS, s.stop / FPS, '"' + render.said(s) + '"' if render.said(s) else 'no words'))
@@ -79,6 +82,10 @@ def look(root, a):
         for (s, f), p in zip(todo, P):
             if s.stage == st: t = time.time(); render.still(s, f, p, 'standard' if full else 'draft', render.sized(720) if big and not full else None, 40 if big and not full else None); took[s.name] = min(time.time() - t, took.get(s.name, 1e9))
         render.let_go(st)
+    if not at:
+        for s in mine:
+            sharp = max(detail(render.read(p)) for (q, _), p in zip(todo, P) if q is s)
+            if sharp < .06: bad.append("Shot '%s' is out of focus or shows almost nothing. Look at its pictures: is the camera inside or behind something, or is what it is about not there at that moment?" % s.name); say('FIX  ', bad[-1])
     if big: 
         for p, n in zip(P, N): q = os.path.join(out, 'frame %s.jpg' % n.split()[-1]); render.save(q, render.read(p)); say('PICTURE', q)
     else:

@@ -350,7 +350,9 @@ export async function render(edit, ctx, opts = {}) {
   };
   try {
     const ceiling = (10 ** ((au.true_peak - 0.5) / 20)).toFixed(4);
-    const chain = (g) => `volume=${f(g)}dB,alimiter=limit=${ceiling}:attack=5:release=80:level=false`;
+    // limited at four times the rate, so a peak that falls between two samples is caught too
+    const chain = (g) =>
+      `volume=${f(g)}dB,aresample=192000,alimiter=limit=${ceiling}:attack=5:release=80:level=false,aresample=48000`;
     const raw = await measure('');
     if (Number.isFinite(raw) && raw > -70) {
       let gain = Math.max(-30, Math.min(30, au.target_lufs - raw));

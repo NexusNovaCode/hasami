@@ -138,7 +138,7 @@ class Film:
         kw = {k: v(k) for k in ('to', 'look_to', 'lens', 'f', 'focus', 'focus_to', 'light', 'roll', 'drift', 'ease', 'via', 'lens_to') if h.get(k) is not None}
         hide = [(s.get(x) if str(x).partition('.')[0] in s.things else str(x)) for x in h.get('hide', [])]
         if h.get('aim'):
-            a = dict(h['aim']); t = s.value(a.pop('at'), {}); got = kit.aim(t, **{k: s.value(x, {}) for k, x in a.items() if k in ('side', 'up', 'fill', 'lens', 'part', 'shift', 'f', 'wide')}); at, look = got['at'], got['look']; kw.setdefault('lens', got['lens'])
+            a = {'f': min(start + 12, kit.FILM['frames']), **h['aim']}; t = s.value(a.pop('at'), {}); got = kit.aim(t, **{k: s.value(x, {}) for k, x in a.items() if k in ('side', 'up', 'fill', 'lens', 'part', 'shift', 'f', 'wide')}); at, look = got['at'], got['look']; kw.setdefault('lens', got['lens'])
         else: at, look = v('at'), v('look')
         kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24] or 'shot', start, at, look, hide=hide, **kw)
 
