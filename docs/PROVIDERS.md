@@ -39,7 +39,7 @@ With every request Hasami offers pictures: a sheet of frames from each video, a 
 
 The model never touches your files. Hasami sends it text (your request, the transcript, the style, your notes, the current plan) and gets back one JSON plan. The command-line tools are started in an empty temporary folder with their tools off or read-only. Rendering, checking and file handling are plain code on your machine.
 
-What leaves your computer: that text and those still frames, to the provider you chose. Your video and audio files never do, unless you turn on a cloud transcriber (below). With Ollama nothing leaves at all.
+What leaves your computer: that text and those still frames, to the provider you chose. Your video and audio files never do, unless you turn on a cloud transcriber (below). When a video needs music or a real sound, Hasami also asks two public libraries for it, with a track's name or two or three plain words like "door handle" ([SOUNDS.md](SOUNDS.md)); `"music": { "find": false }` and `"sound": { "find": false }` in `config.json` turn that off. With Ollama nothing leaves at all.
 
 ## Choosing a model
 

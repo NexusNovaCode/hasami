@@ -21,7 +21,7 @@ footage + a reference + a sentence  →  a cut  →  your notes  →  the next c
 - **Your taste, in files you own.** A style is a folder of plain text: `STYLE.md`, `style.json`, `LESSONS.md`. Read it, edit it, share it, put it in git.
 - **It starts above zero.** Hasami ships the craft rules for what makes a cut hold attention (the hook, the story, pace, captions, sound) and checks every version against them. You add taste on top.
 - **Use the AI you already pay for.** Claude Code, Codex CLI, Antigravity, OpenCode, a local model with Ollama, or an API key. Hasami finds what is installed.
-- **Local.** Your footage stays on your computer. The AI you chose gets text and still frames, never your video or audio files (with Ollama, nothing leaves at all). No account, no telemetry.
+- **Local.** Your footage stays on your computer. The AI you chose gets text and still frames, never your video or audio files (with Ollama, nothing leaves at all). Free music and sounds are fetched from public libraries when a video needs them; you can turn that off. No account, no telemetry.
 - **Free and open source.** MIT.
 
 ## Why Hasami
@@ -156,6 +156,16 @@ hasami revise                           # the next version, from the open notes
 hasami render --final
 ```
 
+No footage? Name a subject and it tells the story:
+
+```bash
+hasami film setup                       # once, with Blender installed: stories are acted out and filmed
+hasami new "louvre" --brief "How a handyman walked out of the Louvre with the Mona Lisa"
+cd ~/Hasami/projects/louvre && hasami cut
+```
+
+Give it the facts you checked: the AI writes from what it knows, and it can be wrong.
+
 `hasami help` lists everything. Most commands take `--json`.
 
 ### Inside your coding agent
@@ -256,3 +266,5 @@ Please report a vulnerability privately, not in an issue: see [SECURITY.md](SECU
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+Filmed stories stand on free work: the film kit began as [3d-documentary](film/LICENSE) by It's Renzo (MIT); people and movements are from Microsoft Rocketbox (MIT); models, surfaces and skies are from [Poly Haven](https://polyhaven.com) (CC0). Music in the catalogue was given to the public domain by its composers through FreePD (CC0). three.js is MIT.

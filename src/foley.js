@@ -143,7 +143,7 @@ async function recordings(words, { min, max, signal }) {
     .split(/\s+/)
     .slice(0, 4)
     .join(' ');
-  if (!q) return [];
+  if (!q || getConfig().sound?.find === false) return [];
   // the library allows ten searches a day without an account: answers are kept, and a "no" is believed until tomorrow
   const file = path.join(home(), 'sounds', 'searches.json');
   const kept = readJson(file, {});
