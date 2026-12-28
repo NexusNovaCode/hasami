@@ -378,7 +378,8 @@ export async function context(projectDir, emit, opts = {}) {
 export async function firstCut(projectDir, emit = noop, opts = {}) {
   if (opts.brief !== undefined) touch(projectDir, { brief: opts.brief });
   let ctx = await context(projectDir, emit, opts);
-  if (!Object.values(ctx.media).some((m) => m.kind === 'video')) {
+  // the scenes Hasami drew itself are not footage: a second first cut makes the video from the words again
+  if (!Object.entries(ctx.media).some(([n, m]) => m.kind === 'video' && !/^scenes-\d+\.mp4$/.test(n))) {
     const { createFromWords } = await import('./create.js');
     return createFromWords(projectDir, emit, opts);
   }
