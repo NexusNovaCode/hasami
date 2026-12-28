@@ -159,8 +159,9 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
       seen && !errors
         ? [...seen.fix.map((x) => `MUST FIX ${x}`), ...real.lost, ...seen.look].slice(0, 40).join('\n')
         : '';
-    const next = (
-      await planFilm(
+    let next;
+    try {
+      const answer = await planFilm(
         { ...ask, current: film, errors, review: errors ? '' : report || 'nothing found by measuring' },
         {
           provider,
@@ -171,8 +172,14 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
             what: 'six moments of each shot of your film, one shot a row, in order, with names and frame numbers',
           })),
         }
-      )
-    ).data;
+      );
+      next = answer.data;
+    } catch (e) {
+      // the AI stopped answering (a used-up plan, no internet): a film that could be built is not thrown away
+      if (!best || opts.signal?.aborted) throw e;
+      emit({ step: 'film', state: 'working', text: `The last repair was left out: ${e.message.split('\n')[0]}` });
+      break;
+    }
     if (next.good === true && !Array.isArray(next.places)) break;
     if (Array.isArray(next.places) && next.places.length) reply = { ...reply, ...next };
     else break;

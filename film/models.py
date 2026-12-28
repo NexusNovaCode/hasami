@@ -313,7 +313,7 @@ class Actor:
     def __init__(s, file, height=None, at=(0, 0), face=180., name=None, floor=0., front=180., light=None):
         F = _film(); L = _unpack(file)
         if not L['arm']: raise ValueError('"%s" has no skeleton. Ask for one with a skeleton, or use model()' % file)
-        s.file = file; s.name = name or os.path.basename(file); s.stage = F['stage']; s.at = V(at[0], at[1], 0); s.face0 = face; s.floor = at[2] if len(at) > 2 else floor; s.front = front; s.runs = []; s.acts = []; s.fing = {'L': [(1, CURL['relaxed'])], 'R': [(1, CURL['relaxed'])]}; s.goes = []; s.tips = []; s.memo = {}; s.busy = False; s.fixed = None; s.feet = True; s.tail = {}; s.moods = []; s.shut = []; s.lively = not light; s.partly = None; s.rides = None
+        s.file = file; s.name = name or os.path.basename(file); s.stage = F['stage']; s.at = V(at[0], at[1], 0); s.face0 = face; s.floor = at[2] if len(at) > 2 else floor; s.front = front; s.runs = []; s.acts = []; s.fing = {'L': [(1, CURL['relaxed'])], 'R': [(1, CURL['relaxed'])]}; s.goes = []; s.tips = []; s.memo = {}; s.busy = False; s.fixed = None; s.feet = True; s.tail = {}; s.moods = []; s.shut = []; s.lively = not light; s.partly = None; s.rides = None; s.begun = {}
         if 'rest' not in L: L['rest'] = _measure(L)
         s.B = B = L['rest']; s.k = (height or B['high']) / B['high']; s.col = bpy.data.collections.new(s.name); F['col'].children.link(s.col); a = L['arm']; s.arm = bpy.data.objects.new(s.name, a.data); s.col.objects.link(s.arm); s.arm.location = (0, 0, 0); s.arm.rotation_mode = 'QUATERNION'; s.arm.rotation_quaternion = B['W'].to_quaternion(); s.arm.scale = [x * s.k for x in B['W'].to_scale()]; s.pieces = []
         for q in L['skins']:
@@ -374,8 +374,8 @@ class Actor:
     def go(s, name, to, start=1, face=None, speed=1., then=None, stop=12):
         """Walk to a place, from wherever they are, and stay there: to is a point or a list of points to pass. They turn the way they go, slow down, and end facing `face`. then is the movement they stand there with."""
         L = [tuple(map(float, p[:2])) for p in (to if isinstance(to[0], (tuple, list)) else [to])]; s.play(name, start, speed=speed, blend=12); r = next(x for x in s.runs if x['f'] == int(start) and x['c'] is clip(name)); r['way'] = L; r['stays'] = r['loop'] = False
-        i = s.runs.index(r); P0 = Actor.base(_upto(s, i), [r['f']])[1][0] if i else np.array([s.at.x, s.at.y, 0]); C = _curve([tuple(P0[:2])] + L); F = np.arange(r['f'], r['f'] + 900.); s.run(r, i, F); near = r['far'] > C[2][-1] - .02
-        if not near.any(): raise ValueError('%s would walk for more than 25 seconds to get to %s. Bring it closer' % (s.name, L[-1]))
+        i = s.runs.index(r); P0 = s.begin(i)[1][0] if i else np.array([s.at.x, s.at.y, 0]); C = _curve([tuple(P0[:2])] + L); F = np.arange(r['f'], r['f'] + 900.); s.run(r, i, F); near = r['far'] > C[2][-1] - .02
+        if not near.any(): s.runs.remove(r); raise ValueError('at frame %d %s stands at (%.1f, %.1f), and %s is %.0f m away: more than 25 seconds on foot. Put them near it first, with play and "at" on the frame where a shot begins, or bring the place closer' % (int(start), s.name, P0[0], P0[1], L[-1], C[2][-1]))
         end = int(F[np.argmax(near)]); e = C[1][-1] if face is None else face; s.play(then or name, max(int(start) + 6, end - stop), at=C[0][-1], face=float(e), blend=stop + 6, still=not then); next(x for x in s.runs if x['f'] == max(int(start) + 6, end - stop))['ends'] = True; s.arrives = end + 6; return s
     def _along(s, r, q, d, to, face, up, B, t):
         """A walk laid along a line: as far along it as the walk has come, turned the way the line goes."""
@@ -524,6 +524,11 @@ class Actor:
             s.col.objects.link(x)
         return obj
     # ---- working it out
+    def begin(s, i):
+        """How they stand when movement i begins, after all the ones before it. Kept, because every later movement asks again: worked out anew each time, somebody with a dozen movements would take for ever."""
+        k = (s.runs[i]['f'], tuple(s.at), s.face0, s.floor, tuple((id(r), r['f'], r['blend'], r['at'] and tuple(r['at']), r['face'], str(r.get('way')), r['loop'], r['stays']) for r in s.runs[:i]))
+        if k not in s.begun: s.begun[k] = Actor.base(_upto(s, i), [s.runs[i]['f']])
+        return s.begun[k]
     def base(s, F):
         """The movements themselves, put on this body: how far each bone has turned and where the hips are, for an array of frames."""
         B = s.B; F = np.asarray(F, float); n = len(F); Q = np.zeros((n, len(BODY), 4)); Q[..., 0] = 1; P = np.zeros((n, 3)); P[:] = (s.at.x, s.at.y, s.floor + B['hip'] * s.k)
@@ -534,7 +539,7 @@ class Actor:
             q, p = s.run(r, i, F[use])
             if i and r['blend'] > 1:      # they turn round as one body, the short way, and a big turn takes longer than a small one
                 y0, y1 = _yaw(Q[use]), _yaw(q); d = (y1 - y0 + np.pi) % (2 * np.pi) - np.pi; n_ = (i, len(s.runs))
-                if r.get('big', (0, 0))[0] != n_: a, b = (_yaw(g)[0] for g in (Actor.base(_upto(s, i), [r['f']])[0], s.run(r, i, np.array([r['f'] + 0.]))[0])); r['big'] = (n_, abs(math.degrees((b - a + math.pi) % (2 * math.pi) - math.pi)))
+                if r.get('big', (0, 0))[0] != n_: a, b = (_yaw(g)[0] for g in (s.begin(i)[0], s.run(r, i, np.array([r['f'] + 0.]))[0])); r['big'] = (n_, abs(math.degrees((b - a + math.pi) % (2 * math.pi) - math.pi)))
                 big = r['big'][1]; w = ease((F[use] - r['f']) / max(r['blend'], big / 4))
                 z = lambda y: qa((0, 0, 1), -y)[:, None]; q = qm(z(y0 + d * w), qs(qm(z(-y0), Q[use]), qm(z(-y1), q), np.broadcast_to(w[:, None], q.shape[:2]))); p = P[use] + (p - P[use]) * w[:, None]
             Q[use] = q; P[use] = p
@@ -560,7 +565,7 @@ class Actor:
         if r['mirror']:
             M = np.array([1, 1, -1, -1.]); sw = [IDX[b.replace('Left', '#').replace('Right', 'Left').replace('#', 'Right')] for b in BODY]; q = q[:, sw] * M; p[:, 0] *= -1; o = o * [-1, 1, 1]; yaw0 = -yaw0
         if r['at'] is not None or i == 0: to = r['at'] or V(s.at.x, s.at.y, s.floor); face = r['face'] if r['face'] is not None else s.face0; fl = to.z
-        else: Q1, P1 = Actor.base(_upto(s, i), [r['f']]); to = V(P1[0]); g = qr(Q1[0, 0], np.array([0, -1., 0])); face = math.degrees(math.atan2(g[0], g[1])) if r['face'] is None else r['face']; fl = s.floor
+        else: Q1, P1 = s.begin(i); to = V(P1[0]); g = qr(Q1[0, 0], np.array([0, -1., 0])); face = math.degrees(math.atan2(g[0], g[1])) if r['face'] is None else r['face']; fl = s.floor
         turn = -(rad(face) - yaw0); z = qa((0, 0, 1), turn); q = qm(z, q); d = p - [o[0], o[1], 0]
         if r.get('way'): return s._along(r, q, qr(z, d * k), to, face, fl + B['ankle'] * s.k - k * low, B, F - r['f'])
         if tuple(r['travel']) != (1, 1, 1): d = np.concatenate([d[:, :2] * r['travel'][:2], (low + (h(c['J0'][None])[0, 2] - c['J0'][IDX['LeftFoot'], 2]) + (d[:, 2:] - (low + h(c['J0'][None])[0, 2] - c['J0'][IDX['LeftFoot'], 2])) * r['travel'][2])], 1)
@@ -831,7 +836,7 @@ def cuts(S):
             if a['b'] and all(abs(a['b'] + 1 - x.start) > 3 for x in S): a['out'] = max(a['out'], 10)
         p.runs.sort(key=lambda r: r['f']); p.memo.clear()
 def _jump(p, i):
-    r = p.runs[i]; F = np.array([r['f'] + 0.]); Q, P = Actor.base(_upto(p, i), F); q, x = p.run(r, i, F); return float(np.linalg.norm((x - P)[0, :2])), abs(math.degrees((_yaw(q)[0] - _yaw(Q)[0] + math.pi) % (2 * math.pi) - math.pi))
+    r = p.runs[i]; F = np.array([r['f'] + 0.]); Q, P = p.begin(i); q, x = p.run(r, i, F); return float(np.linalg.norm((x - P)[0, :2])), abs(math.degrees((_yaw(q)[0] - _yaw(Q)[0] + math.pi) % (2 * math.pi) - math.pi))
 def unlikely(S, hidden):
     """What nobody could do, seen in a shot."""
     out = []
