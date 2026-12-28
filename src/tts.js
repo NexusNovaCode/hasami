@@ -416,6 +416,9 @@ export function splitPauses(script) {
   push(script.slice(last), 0);
   return out;
 }
+/** About how long a script takes to read, its pauses included. */
+export const scriptSeconds = (script, wpm = 160) =>
+  splitPauses(String(script)).reduce((t, p) => t + (p.text.split(/\s+/).length / wpm) * 60 + p.pause, 0);
 /** The script as it is read and captioned: without the marks. */
 export const spokenText = (script) =>
   String(script)

@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { findBrowser } from './browser.js';
 import { capabilities, registry, setupPrompt } from './capabilities.js';
 import { getConfig, setConfig, setSecret } from './config.js';
-import { ffmpegPath, ffmpegVersion, mediaKind } from './ffmpeg.js';
+import { ffmpegPath, ffmpegVersion, isFootage, mediaKind } from './ffmpeg.js';
 import { appendChat, estimate, firstCut, learnStyle, rerender, revise } from './pipeline.js';
 import { buildCaptions, outputWords } from './plan.js';
 import {
@@ -127,7 +127,7 @@ function startJob(id, dir, action, body) {
       Boolean(last?.scenes) ||
       meta.made === 'from-words' ||
       !fs.existsSync(path.join(dir, 'media')) ||
-      !fs.readdirSync(path.join(dir, 'media')).some((n) => mediaKind(n) === 'video' && !/^scenes-\d+\.mp4$/.test(n));
+      !fs.readdirSync(path.join(dir, 'media')).some(isFootage);
     const seconds = lastEdit.duration || 45;
     const kind =
       action === 'final'

@@ -59,6 +59,9 @@ const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif']);
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus']);
 const VIDEO_EXT = new Set(['.mp4', '.mov', '.mkv', '.webm', '.avi', '.m4v', '.mts']);
 
+/** A video the person brought, not one Hasami made for this project (its scenes and graphics). */
+export const isFootage = (name) => mediaKind(name) === 'video' && !/^(scenes-\d+|graphic-[0-9a-f]+)\.mp4$/.test(name);
+
 export function mediaKind(file) {
   const ext = path.extname(file).toLowerCase();
   if (IMAGE_EXT.has(ext)) return 'image';

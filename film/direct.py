@@ -1,19 +1,19 @@
 """A film from a plan. The plan (plan.json) is data: places, people, what they do and the shots. This file is the only
 thing that turns it into calls, and it calls nothing that is not on the lists below, so a plan can never run code or
 reach a file outside the film. How to write one: knowledge/film.md."""
-import json, os, re
+import json, math, os, re
 import kit, surfaces, props, cloth, models, outside, things
 
 HERE = {}
-for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone scatter attach drape sky sun soft spot bulb haze far move spin grow drop fade flash appear glide'),
+for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone scatter attach drape sky sun soft spot bulb haze far move spin grow drop fade flash appear glide meant'),
                    (surfaces, 'mat glow glass water'),
                    (props, 'M wall room door window stairs table desk chair bed cushion shelf cabinet cup bottle book papers document frame clock run_clock telephone microphone console crate barrel radiator fence torch lamp'),
                    (models, 'model piece surface skyphoto actor'),
-                   (outside, 'land hills sea rock gravel tree tufts rain snow dust smoke street building skyline planet rails car roll train ship plane'),
+                   (outside, 'land hills sea rock gravel tree tufts rain snow dust smoke street building skyline planet rails car roll wheel bicycle train ship plane'),
                    (things, 'artwork television papers_block suitcase washing_machine service_van')):
     for _n in _names.split():
         if hasattr(_m, _n): HERE[_n] = getattr(_m, _n)
-DOES = set('play go hold look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
+DOES = set('play go ride hold look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
 NAME = re.compile(r'^[A-Za-z_][\w ]{0,40}$'); FILE = re.compile(r'^[\w-]{1,80}$')
 FETCHED = dict(model=0, piece=0, surface=1, skyphoto=0, actor=0)      # which argument is the name of something in the library
 MOST = 6000      # calls in one film
@@ -25,7 +25,7 @@ class NotYet(Wrong): pass      # a name nothing has yet: the step waits until so
 
 class Film:
     def __init__(s, plan, root, media):
-        s.plan, s.root, s.media, s.things, s.n, s.where = plan, root, media, {}, 0, ''; s.bad, s.lost = [], set()
+        s.plan, s.root, s.media, s.things, s.n, s.where = plan, root, media, {}, 0, ''; s.bad, s.lost, s.doing = [], set(), None
 
     # ---- values
     def value(s, v, var):
@@ -67,7 +67,7 @@ class Film:
     def call(s, c, var):
         s.n += 1
         if s.n > MOST: raise Wrong('more than %d things: use "scatter" or fewer' % MOST)
-        what = str(c['call']); who, dot, does = what.partition('.')
+        s.doing = c; what = str(c['call']); who, dot, does = what.partition('.')
         given = list(c.get('args', []))
         if what in ('door', 'window') and given and isinstance(given[0], dict) and 'on' in given[0]: given[0] = {'on': s.middle(given[0]['on'], var)}
         args = [s.value(a, var) for a in given]; kw = {str(k): s.value(a, var) for k, a in (c.get('with') or {}).items()}
@@ -83,11 +83,20 @@ class Film:
             got = getattr(p, does)(*args, **kw)
         else:
             if what not in HERE: raise Wrong('there is no "%s"' % what)
+            if what == 'spin' and len(args) > 1: args[1] = s.ajar(args[0], args[1], kw)
             got = HERE[what](*args, **kw)
         if c.get('as'):
             if not NAME.match(str(c['as'])): raise Wrong('"%s" cannot be a name' % c['as'])
             s.things[str(c['as'])] = got
         return got
+
+    def ajar(s, leaf, keys, kw):
+        """A door swings from the way it hangs. Angles that count from 0 are counted from there."""
+        if not str(getattr(leaf, 'name', '')).startswith('door leaf') or kw.get('axis', 'z') != 'z' or not isinstance(keys, dict) or not keys: return keys
+        rest = -math.degrees(leaf.rotation_euler.z) % 360; first = keys[min(keys)]; off = abs((first - rest + 180) % 360 - 180)
+        if off < 3: return keys
+        if first == 0: return {f: a + rest for f, a in keys.items()}
+        raise Wrong('this door hangs at %.0f degrees, so its first angle is %.0f, not %.0f' % (rest, rest, first))
 
     def middle(s, on, var):
         """A hole is measured from its edge, a door from its middle. One given where its hole begins stands in the hole."""
@@ -99,7 +108,7 @@ class Film:
     def fault(s, e):
         """Note what is wrong and go on, so one look at the plan finds every mistake. What follows from one is not said twice."""
         if getattr(e, 'name', None) in s.lost and isinstance(e, NotYet): return
-        s.bad.append('at %s: %s' % (s.where, e if isinstance(e, Wrong) else '%s: %s' % (type(e).__name__, str(e)[:300])))
+        s.bad.append('at %s: %s' % (s.where, e if isinstance(e, Wrong) else '%s: %s, in the step %s' % (type(e).__name__, str(e)[:300], json.dumps(s.doing)[:220])))
 
     def step(s, c, var, last=False):
         """One call. False when it names something that is not there yet and may still come."""

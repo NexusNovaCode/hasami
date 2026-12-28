@@ -279,6 +279,9 @@ async function cli(bin, args, opts) {
     const lines = `${res.err}\n${res.out}`.split('\n').filter((l) => l.trim());
     const errors = [...new Set(lines.filter((l) => /error|not supported|no longer|unauthori[sz]ed|denied/i.test(l)))];
     const tail = (errors.length ? errors : lines).slice(-4).join('\n').slice(0, 900);
+    // a used-up plan often comes with a note about signing in, and signing in would not help
+    const spent = lines.find((l) => /hit your .*limit|usage limit|limit reached|quota|rate.?limit|resets /i.test(l));
+    if (spent) throw new Error(`${bin} has reached its usage limit. ${spent.trim().slice(0, 200)}`);
     throw new Error(
       `${bin} did not answer${res.killed ? ' in time' : ` (exit ${res.code})`}. ${/log ?in|auth|sign ?in|credential|api key/i.test(tail) ? 'It looks signed out: open it once in a terminal and sign in. ' : ''}\n${tail}`
     );

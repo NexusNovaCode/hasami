@@ -26,6 +26,9 @@ export async function planScript(ctx, opts = {}) {
     ctx.stumbles
       ? `# A first-time listener heard the previous script once\nThey knew nothing about the subject. This is where it lost them:\n${ctx.stumbles}\nRepair those lines and leave the others word for word. Say the thing in words the listener already has; a few more words are often the fix. Keep the angle, the facts, the length and the [pause] marks. Where the listener is wrong, or the person's request gives those exact words, keep the line.`
       : '',
+    ctx.too_long
+      ? `# The previous script is too long\n${ctx.too_long}\nCut whole sentences until it fits: keep the hook, the turn and the last line, and keep the other sentences word for word where you can.`
+      : '',
     `# Before you write: direct it
 ${
   tells
@@ -53,6 +56,7 @@ One JSON object:
   "why_title": "why a stranger would stop for it, in one sentence",
   "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "", "signature": "the one visual idea, in a sentence", "music": { "feel": "the music in one sentence: instruments, mood, how it changes", "search": ["three to six plain words for it: tense, heist, piano, dark, hopeful"], "bpm": 90 }, "palette": { "accent": "#rrggbb", "accent2": "#rrggbb", "why": "where the colours come from" } },
   "pictures": [ { "name": "short-name", "find": "words that find it, as its Wikipedia article is called" } ],
+  "seconds": the length in seconds this video should have (the one the person asked for, else the middle of the style's target),
   "script": "the narration as plain text, one sentence per line",
   "say": "two sentences to the person: the angle you chose and why",
   "asks": ["facts to confirm, or anything you need. Empty if nothing."]
@@ -219,14 +223,17 @@ export async function planFilm(ctx, opts = {}) {
     ctx.errors ? `# What went wrong when it was built. Fix all of it.\n${ctx.errors}` : '',
     ctx.review
       ? `# You are looking at your own film
-The pictures attached are the first, middle and last moment of every shot, in order, each with its shot's name and frame. The camera report says:
+The pictures attached show every shot as a row of six moments, from its first frame to its last, in order, each with its shot's name and frame. Read a row like a strip of film. The camera report says:
 ${ctx.review}
 
-${ctx.notes ? 'Judge only the shots the notes are about, and leave the rest alone. ' : ''}Look at every shot as a strict director of photography. For each, ask: can I tell in one second who and what this is? Does it show what the line says? Is the subject in frame, big enough, lit, and clear of the captions' band? Is a person sunk in furniture, facing the wrong way, cut off, or doing nothing? Is the place believable, or an empty box? Then return the whole plan with those faults repaired. Reply { "good": true } only when nothing in it would embarrass you.`
+${ctx.notes ? 'Judge only the shots the notes are about, and leave the rest alone. ' : ''}Look at every shot as a strict director of photography. For each, ask: can I tell in one second who and what this is? Does it show what the line says? Is the subject in frame, big enough, lit, and clear of the captions' band? Is a person sunk in furniture, facing the wrong way, cut off, or doing nothing? Is the place believable, or an empty box?
+Then follow each person along the row. What do they do between the first moment and the last? If all six moments are the same, nothing happens: give them the act. Could a real body do it? Do the hands reach the thing, does the thing move only after the hand is on it, does anybody stand inside a table, a wall or another person, does anything float, jump or vanish? Does the picture show what your board promised for that line?
+Write "seen" first: one short line for every shot, what a stranger would say happens in it, and what is wrong. Be hard: the person who asked for this film sees it once and will not ask for a second version. Then return the whole plan with those faults repaired. Reply { "good": true } only when nothing in it would embarrass you.`
       : '',
     `# Reply
 One JSON object:
-{
+{${ctx.review ? '\n  "seen": [ "hook: he checks both ways, then steps up. Good", "the door: his back hides the handle. Move the camera to his right" ],' : ''}
+  "board": [ { "line": "words of the narration", "shows": "what the camera sees somebody do, and from where", "why": "why this picture and not the plain one", "how": "only for an act that is hard to get right: its moments in order, what touches what, what carries the weight, what moves because of it, and what you leave to a cut" } ],
   "places": [ ... as described above ... ],
   "pictures": [ { "name": "mona-lisa", "find": "Mona Lisa Leonardo da Vinci" } ],
   "emphasis": ["key words for the captions' accent colour"],
@@ -237,6 +244,7 @@ One JSON object:
   "asks": []
 }
 Return the whole plan every time, never a part of it.
+"board" comes first: one entry for every shot, in order, decided before you build anything (Finding the picture). When you repair a film, keep what works.
 "pictures": real things a viewer knows by sight that the film shows and the project does not have yet. Empty if none. Hasami finds a public domain picture of each and you use it by its name.
 "new_script" is null unless a note asks to change what is SAID. Then put the full new narration there and leave "places" empty.
 "lessons" and "style_patch" only for notes about the person's taste in general.`,

@@ -5,7 +5,7 @@ Things that stand on something take at=(x, y, z) as the middle of their undersid
 Time: 30 frames a second, frame 1 is the first. when('word') is the frame on which the narrator says it."""
 import bpy, bmesh, math, os, sys, json, random
 import numpy as np
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, Quaternion
 from mathutils.bvhtree import BVHTree
 from surfaces import *
 import people
@@ -248,7 +248,7 @@ def far(color='#0b1420', start=20., depth=80., strength=1.):
 # ------------------------------------------------------------------ movement
 def move(o, keys, ease='smooth', path=None):
     """move(box, {30: (0, 0, 1), 60: (2, 0, 1)}). ease: smooth, line, fall (speeds up), stop (slows down)."""
-    return _anim(o, 'location', {f: tuple(V(v)) for f, v in keys.items()}, ease)
+    return _anim(o, 'location', {f: tuple(V(v)) if len(v) > 2 else (*v, o.location.z) for f, v in keys.items()}, ease)
 def spin(o, keys, axis='z', ease='smooth'):
     """Turn an object to angles in degrees at frames: spin(door, {10: 0, 40: 85}). z is compass turn.
     For a sun or moon it is the compass direction the light comes from, so hours can pass: spin(moon, {1: 250, 90: 290}, ease='line')."""
@@ -260,13 +260,14 @@ def _anim(o, path, keys, ease):
     for f in fs:
         j = max(i for i, k in enumerate(ks) if k <= f); a = keys[ks[j]]; b = keys[ks[min(j + 1, len(ks) - 1)]]; t = 0 if j == len(ks) - 1 else E((f - ks[j]) / (ks[j + 1] - ks[j])); vals.append([x + (y - x) * t for x, y in zip(a, b)])
     if path == 'rotation_euler': o.rotation_mode = 'XYZ'
+    if len(ks) > 1 and o.type != 'LIGHT': FILM.setdefault('moves', []).append((o, FILM['stage'], ks[0], ks[-1]))
     write(o, fs, {(path, i): [v[i] for v in vals] for i in range(3)}, keep=True); setattr(o, path, vals[0]); return o
 def drop(o, start, to, bounce=.22, spin_by=(0, 0, 0), g=9.81):
     """Let go of something at frame start: it falls to `to`, bounces a little and settles. Returns the landing frame."""
-    m0 = people.where(o, start); a = m0.to_translation(); b = V(to); h = max(.001, a.z - b.z); T = math.sqrt(2 * h / g); n = max(1, round(T * FPS)); K = {}; r0 = list(m0.to_euler('XYZ')); o.rotation_mode = 'XYZ'
+    m0 = people.where(o, start); a = m0.to_translation(); b = V(to if len(to) > 2 else (*to, 0)); h = max(.001, a.z - b.z); T = math.sqrt(2 * h / g); n = max(1, round(T * FPS)); K = {}; r0 = list(m0.to_euler('XYZ')); o.rotation_mode = 'XYZ'
     fs = []; ps = []; t0 = 0; v = 0; hop = h * bounce ** 2
     for i in range(n + 1): u = i / n; fs.append(start + i); ps.append(V(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z - h * u * u))
-    f = start + n
+    f = start + n; FILM.setdefault('moves', []).append((o, FILM['stage'], start, f)); o['fell'] = start
     while hop > .003:
         k = max(2, round(2 * math.sqrt(2 * hop / g) * FPS))
         for i in range(1, k + 1): u = i / k; fs.append(f + i); ps.append(V(b.x, b.y, b.z + 4 * hop * u * (1 - u)))
@@ -350,13 +351,31 @@ def _named(s, n):
         import difflib; near = difflib.get_close_matches(n, sorted({x.name for x in [*C, *s.stage.objects]}), 3, .6)
         raise ValueError("Shot '%s' hides '%s', but nothing in that place is called that. %s" % (s.name, n, 'Did you mean %s?' % ' or '.join("'%s'" % q for q in near) if near else 'The groups there are: %s' % (', '.join(sorted(c.name for c in C)) or 'none')))
     return L
+def meant(thing, law, why):
+    """This one thing breaks this one law because the story says so: a ghost that walks through a wall. Everything else still keeps it."""
+    if law not in ('solid', 'jump', 'weight', 'cause', 'together', 'still'): raise ValueError("meant knows the laws solid jump weight cause together still, not '%s'" % law)
+    if len(str(why).split()) < 3: raise ValueError('meant needs the reason, in the words of the story')
+    o = thing.get('all', thing) if isinstance(thing, dict) else thing; L = [x for v in o.values() if hasattr(v, 'name') for x in [v]] if isinstance(o, dict) else [o]
+    FILM.setdefault('meant', []).append(dict(who=thing, names=sorted({x.name for v in L for x in [v] + list(getattr(v, 'children_recursive', []))}), law=law, why=str(why)[:160]))
+def roll_wheels(S):
+    """A wheel turns as far as it rolls, whatever moves the thing it is on. Pedals go round with the wheel that drives them."""
+    for o in [o for o in bpy.data.objects if 'rolls' in o]:
+        F = sorted({f for s in S if o.name in s.stage.objects for f in range(max(1, s.start - 1), s.stop + 2)})
+        if not F: continue
+        M = [place(o, f) for f in F]; d = 0.; A = [0.]
+        for m, n in zip(M, M[1:]): d += (n.translation - m.translation).dot((m.to_3x3() @ V(0, 0, 1)).normalized().cross(V(0, 0, 1))) / o['rolls']; A.append(d)
+        if max(A) - min(A) < .01: continue
+        q0 = o.matrix_basis.to_quaternion(); o.rotation_mode = 'QUATERNION'; Q = [q0 @ Quaternion((0, 0, 1), a) for a in A]
+        for a, b in zip(Q, Q[1:]):
+            if a.dot(b) < 0: b.negate()
+        write(o, F, {('rotation_quaternion', i): [q[i] for q in Q] for i in range(4)}, keep=True)
 def lay_out():
     """Fix every shot's length, once all shots are known."""
     S = sorted(FILM['shots'], key=lambda s: s.start); FILM['shots'][:] = S
     for a, b in zip(S, S[1:]): a.stop = b.start - 1
     if S: S[-1].stop = FILM['frames']; S[0].start = 1
     for s in S: s.hide = [y for x in s.hide for y in (_named(s, x) if isinstance(x, str) else [x])]
-    people.settle(FILM['frames']); models.settle(S)
+    people.settle(FILM['frames']); models.settle(S); roll_wheels(S)
     for st in {s.stage for s in S}:      # drops and flakes that fall right in front of the lens would be big white stripes
         W = [o for o in st.objects if o.type == 'MESH' and o.name.split('.')[0] in ('rain', 'snow')]; C = np.array([tuple(camera_at(s, f)[0]) for s in S if s.stage == st for f in range(s.start, s.stop + 1, 4)]) if W else None
         for o in W:

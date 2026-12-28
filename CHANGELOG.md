@@ -1,11 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (2026-12-28)
 
 - The real thing in the picture. When a story shows something people know by sight (a painting, a photograph, a map), the real one is on screen, never a stand-in. Add your own file, or Hasami finds a public domain picture through Wikipedia and Wikimedia Commons. In a filmed story it hangs in a frame, is carried or lies on a table, and a clip of yours can play on a screen. Turn the search off with `"pictures": { "find": false }` in `config.json`.
 - A note on a filmed story films only the shots that changed, not the whole film again.
 - People in filmed stories move more naturally. They walk to a place, set off and stop with weight, turn their whole body the short way, and no longer slide or jump to a new spot in the middle of a shot. Something big, like a painting, is held in two hands and moves with the body instead of passing through the legs. A shot where somebody slides, or carries a big thing in one hand, is sent back for repair before filming.
 - The first shot of a filmed story is something happening, not somebody standing there, and famous things have their real size.
+- Laws instead of a list of situations. Whatever a story asks for, Hasami now measures the same few things on every frame of a filmed story before it is filmed: nobody and nothing jumps, nothing hangs in the air, nobody sits on nothing or is left behind by what they ride in, people do not stand inside each other, whoever has something to do is in the picture, and the first shot is not somebody standing still. What breaks a law goes back for repair.
+- A story can break a law on purpose: a ghost through a wall, atoms through gold. The AI says which thing, which law and why, and only that is let through.
+- It also measures whether people are big enough to read on a phone, whether the picture is ever left empty, and whether there is a world behind them.
+- Vertical films are brighter. The soft dark corners were made for a wide picture, so a tall one lost almost half its light at the top and the bottom and had a bright dome in the sky.
+- For each story the AI first writes down what every line shows and why, and works out the acts that are hard to get right, moment by moment. What cannot be done well is left to a cut.
+- The AI now sees six moments of each shot instead of three, so it can judge movement and not only pictures.
+- People can ride in and on things that move, and there is a bicycle. Wheels turn as far as they roll; before, a car's wheels stood still.
+- A hand, a foot or a head never snaps to a place in the middle of a shot.
+- A place on the ground may be given with two numbers, a shot can leave out a whole car, and when a film plan has a mistake the AI is told exactly which step it is in.
+- Films with a busy main character can be built. The work doubled with every movement a person made, so somebody with a dozen of them never got ready.
+- When the AI stops answering near the end of its repairs, the best film so far is made instead of nothing, and a used-up plan is called that and not "signed out".
+- Asking for a first cut again in a project made from words makes a new video from the words. It used to cut up the old one as if it were footage.
+- Videos come out much closer to the length you ask for. The script is measured before it is recorded, and cut when it runs long.
+- Trees are trees. The AI was never told that Hasami can grow them (and grass, rocks, gravel and water), so it made them from balls.
+- The camera is checked all through a shot, so it no longer slips through somebody between two looks.
 - Doors stand in their doorways: a door given where its hole in the wall begins is moved to the middle of it.
 - `hasami film look` and `hasami film apply` take a film plan written by hand or by your own agent, and film only the shots that changed.
 - The README says exactly what Hasami fetches from the internet.
