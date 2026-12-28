@@ -165,10 +165,10 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
         {
           provider,
           signal: opts.signal,
-          images: (seen?.pictures || []).slice(0, 4).map((file, i) => ({
+          images: (seen?.pictures || []).slice(0, 8).map((file, i) => ({
             file,
             name: `shots-${i + 1}.jpg`,
-            what: 'three moments of each shot of your film (first, middle, last), in order, with names and frame numbers',
+            what: 'six moments of each shot of your film, one shot a row, in order, with names and frame numbers',
           })),
         }
       )

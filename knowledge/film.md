@@ -15,6 +15,35 @@ The narration is acted out: real places, people who do what the line says, a cam
 9. **People do something.** The first shot is an act already under way: a hand reaching, somebody checking that nobody is watching, a door giving way. Never somebody standing and looking. In a shot, a person does one thing after another as a real one would: glance round (`look` at one side, then the other), step up (`go`), reach (`touch`), take it (`hold`), leave (`go`). Walk in, crouch, look at the thing, turn to each other. A person only standing looks like a dummy: give them `look`, and a movement that fits. Nobody resembles a real person, whoever the story is about. Cast by the story's time and place; where it does not say, mix the cast as a real street is.
 10. **Every number or word on a sign is true and in the script.** Better: none.
 
+## Finding the picture
+
+Do this for every line before you place a wall, and write the winner on the `board`.
+
+Think of three pictures. **The plain one**: the thing itself, being done. **The closer one**: what it does to a hand, a face, one object. **The sideways one**: seen through a doorway, by somebody who should not see it, as what is left behind afterwards, as the thing that is missing. Take the one a viewer would describe to a friend the next day, that can be built from what is listed below. Neighbouring shots never use the same idea, and one shot in the film should be something they have not seen before.
+
+What a line says, and pictures that have worked for it:
+- **Time passes**: the same frame twice with one thing changed; the sun crossing the floor (`spin` a sun, `ease` line); a cup that was full; clock hands (`run_clock`).
+- **A number**: that many things in the room, laid out, or arriving one after another (`each`). Never a chart.
+- **A feeling or a decision**: a small act of the body. They put the pen down. They stop in the doorway and turn round. A hand that nearly takes it.
+- **A crowd or a whole country**: one person in front and four behind, seen from among them.
+- **Something enormous** (a ship, a storm, a war, a planet): one person at the edge of it for scale, then the thing.
+- **Something too small or too hidden to see** (inside a machine, under the ground): bring it out on a table under a lamp, large, with hands round it; or cut the wall away with `hide`.
+- **Somebody finds out**: we see their face first, then what they see.
+- **An animal, a creature, a battle, a real famous face**: the kit has none, and a stand-in made of boxes looks like a toy. Show what it leaves and does (a door that shakes, a broken fence, people who step back, a shadow, an empty chair), or a real picture in a frame or on a sheet. Say so in "asks" when a clip of theirs would be better.
+- **Another century**: clothes are nearly modern, so the time is told by the light (candles, lanterns), the materials, the cars, and by framing hands, backs and silhouettes. Nothing modern in the frame.
+- **Something imagined** (the future, a legend, a dream): the same rules. It is a real place with one impossible thing in it, lit as if it were true.
+
+## True to the body and to the world
+
+Every one of these has spoiled a film. They cost nothing to get right.
+- **A cause comes before its effect.** The hand is on the handle (`touch`) before the door moves, stays on it while it moves, and the door starts shut. The lamp goes on when the finger is on the switch. Somebody turns because there was something to turn to.
+- **Weight.** One hand carries what a hand can (a cup, a book, a key). Anything wider than 0.4 m is taken with `hold`. What is let go falls with `drop`; it does not float down with `move`.
+- **Nobody is in two places.** In a shot people walk (`go`); they are only put somewhere (`play` with `at`) on the frame where a shot begins. At 1.2 metres a second a walk covers two and a half metres in a two second shot: start it before the cut if they must arrive.
+- **The camera sees the act.** Before you write a shot, say where the hand is, where the thing is and where the camera is. The hand, the thing and the face, or at least two of the three, are in the frame, and no back or door is between. Stand to the side of a person at a door or a table, not behind them.
+- **Everybody has room.** Two people stand 0.7 m apart or more, unless they touch. Nobody walks through a table: give `go` a point to pass on the way round.
+- **Everyone staged is seen, and everyone seen does something.** People in the back shift, look round, step aside. Give them different movements and different starts (`skip`), or they move like one person.
+- **Real sizes.** A door 2.04 m, a table 0.75, a chair seat 0.45, a cup 0.09, a letter 0.22 wide.
+
 ## The world
 
 Metres. Up is z. From above, north is +y and east is +x. `turn` and `face` are compass degrees: 0 north, 90 east, 180 south, 270 west. Things that stand take the middle of their underside as `at`. A room open to the south (`"open_to": "S"`) is filmed from the south, camera at a negative y looking north, and people who face the camera face 180. Thirty frames a second. A person is about 1.75 high, eyes at 1.62; a camera at eye height is z 1.5.
@@ -68,7 +97,7 @@ A window or door in a wall needs both: the hole in `room` and `window(...)` or `
 
 **Light and air.** sun(turn, height, color, power=3, soft) comes from that compass direction · soft(at, look, size, color, power) 20 to 160 indoors · spot(at, look, angle, color, power) · bulb(at, color, power) · lamp(kind=pendant|desk|floor|bulb|tube|wall|street|lantern|candle, at, turn) · sky(kind=black|night|dusk|dawn|day|overcast|storm, power) · haze(density) (slow: only where a beam matters) · far(color, start, depth) · rain(area) · snow(area) · dust(area) · smoke(at, height). `mood`: night, dark, dim, mid, bright. `grade`: muted, warm, cold or none, with an amount.
 
-**Things that happen.** move(thing, keys of places, ease=smooth|line|fall|stop) · spin(thing, keys of degrees, axis) · grow(thing, keys) · drop(thing, frame, to) · fade(light, keys) · flash(glow material, keys) · appear(thing or [things], frame, gone frame) · roll(car, keys of places). `move`, `spin` and `appear` on a dict of parts take `.all`: `{"ref": "van.all"}`.
+**Things that happen.** move(thing, keys of places, ease=smooth|line|fall|stop) · spin(thing, keys of degrees, axis) (a door swings from its own `turn`) · grow(thing, keys) · drop(thing, frame, to) · fade(light, keys) · flash(glow material, keys) · appear(thing or [things], frame, gone frame) · roll(car, keys of places). `move`, `spin` and `appear` on a dict of parts take `.all`: `{"ref": "van.all"}`.
 
 **People.** actor(name, height, [x, y], face). Then, on their name:
 - What a person wears is fixed: read their description and pick the one nearest to what the narrator says.

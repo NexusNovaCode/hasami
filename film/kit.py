@@ -260,13 +260,14 @@ def _anim(o, path, keys, ease):
     for f in fs:
         j = max(i for i, k in enumerate(ks) if k <= f); a = keys[ks[j]]; b = keys[ks[min(j + 1, len(ks) - 1)]]; t = 0 if j == len(ks) - 1 else E((f - ks[j]) / (ks[j + 1] - ks[j])); vals.append([x + (y - x) * t for x, y in zip(a, b)])
     if path == 'rotation_euler': o.rotation_mode = 'XYZ'
+    if len(ks) > 1 and o.type != 'LIGHT': FILM.setdefault('moves', []).append((o, FILM['stage'], ks[0], ks[-1]))
     write(o, fs, {(path, i): [v[i] for v in vals] for i in range(3)}, keep=True); setattr(o, path, vals[0]); return o
 def drop(o, start, to, bounce=.22, spin_by=(0, 0, 0), g=9.81):
     """Let go of something at frame start: it falls to `to`, bounces a little and settles. Returns the landing frame."""
     m0 = people.where(o, start); a = m0.to_translation(); b = V(to); h = max(.001, a.z - b.z); T = math.sqrt(2 * h / g); n = max(1, round(T * FPS)); K = {}; r0 = list(m0.to_euler('XYZ')); o.rotation_mode = 'XYZ'
     fs = []; ps = []; t0 = 0; v = 0; hop = h * bounce ** 2
     for i in range(n + 1): u = i / n; fs.append(start + i); ps.append(V(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z - h * u * u))
-    f = start + n
+    f = start + n; FILM.setdefault('moves', []).append((o, FILM['stage'], start, f))
     while hop > .003:
         k = max(2, round(2 * math.sqrt(2 * hop / g) * FPS))
         for i in range(1, k + 1): u = i / k; fs.append(f + i); ps.append(V(b.x, b.y, b.z + 4 * hop * u * (1 - u)))

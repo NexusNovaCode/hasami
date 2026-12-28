@@ -51,7 +51,7 @@ def build(root, silent=False):
     bpy.ops.wm.read_factory_settings(use_empty=True); w = os.path.join(root, 'voice', 'words.json'); s = os.path.join(root, 'scene.py')
     if not os.path.isfile(w) and not silent: stop('No voice timing in ' + root + ': run prepare first')
     if not os.path.isfile(s): stop('There is no scene.py in ' + root)
-    d = json.load(open(w)) if os.path.isfile(w) else dict(words=[], frames=240); d['words'] or say('NOTE  there is no narration yet, so this is ten silent seconds: good for trying a place, a model or a movement'); import kit, people, props, outside, models; models.forget(); kit.FILM.update(words=d['words'], frames=d['frames'], root=root, shots=[], sounds=[], notes=[], stage=None, col=None); people.CAST.clear(); people.HELD.clear(); props._M.clear(); outside._TREE.clear(); t = time.time(); src = open(s, encoding='utf-8').read(); cwd = os.getcwd(); os.chdir(root)
+    d = json.load(open(w)) if os.path.isfile(w) else dict(words=[], frames=240); d['words'] or say('NOTE  there is no narration yet, so this is ten silent seconds: good for trying a place, a model or a movement'); import kit, people, props, outside, models; models.forget(); kit.FILM.update(words=d['words'], frames=d['frames'], root=root, shots=[], sounds=[], notes=[], moves=[], stage=None, col=None); people.CAST.clear(); people.HELD.clear(); props._M.clear(); outside._TREE.clear(); t = time.time(); src = open(s, encoding='utf-8').read(); cwd = os.getcwd(); os.chdir(root)
     try: exec(compile(src, s, 'exec'), {'__name__': 'scene', '__file__': s, 'ROOT': root})
     except Exception as e:
         tb = [q for q in traceback.extract_tb(e.__traceback__)]; mine = [q for q in tb if q.filename == s]; ln = mine[-1].lineno if mine else getattr(e, 'lineno', 0); lines = src.split('\n'); os.chdir(cwd); deep = tb[-1]; stop('scene.py line %s: %s: %s\n    %s%s' % (ln, type(e).__name__, e, lines[ln - 1].strip()[:300] if ln else '', '' if deep.filename == s else '\n    (inside %s line %d)' % (os.path.basename(deep.filename), deep.lineno)))
@@ -74,7 +74,7 @@ def look(root, a):
     bad, eye = render.inspect(); [say('FIX  ', x) for x in bad]; [say('LOOK ', x) for x in eye]
     if opt(a, '--plan'): import above; say('PICTURE', above.plans(pick(S, opt(a, '--shots')), root), '(from straight above: red is the camera and what it sees, blue is people and the way they face)'); say('%d to fix, %d to look at' % (len(bad), len(eye))); return
     out = os.path.join(root, 'check'); os.makedirs(out, exist_ok=True); [os.remove(os.path.join(out, x)) for x in os.listdir(out) if x.startswith('look') and x.endswith('.jpg')]; tmp = os.path.join(work(root), 'look'); shutil.rmtree(tmp, ignore_errors=True); os.makedirs(tmp); P = []; N = []; at = opt(a, '--at'); full = bool(opt(a, '--full')); big = bool(opt(a, '--big')) or full; mine = pick(S, opt(a, '--shots'))
-    todo = [(next(s for s in S if s.start <= int(f) <= s.stop), int(f)) for f in at.split(',')] if at else [(s, (s.start + s.stop) // 2) for s in mine] if full else [(s, f) for s in mine for f in ([round(s.start + (s.stop - s.start) * i / 11) for i in range(12)] if opt(a, '--steps') else (s.start, (s.start + s.stop) // 2, s.stop))]
+    todo = [(next(s for s in S if s.start <= int(f) <= s.stop), int(f)) for f in at.split(',')] if at else [(s, (s.start + s.stop) // 2) for s in mine] if full else [(s, f) for s in mine for f in ([round(s.start + (s.stop - s.start) * i / 11) for i in range(12)] if opt(a, '--steps') else [round(s.start + (s.stop - s.start) * i / 5) for i in range(6)])]
     took = {}
     for s, f in todo: P.append(os.path.join(tmp, '%s %04d.png' % (s.name, f))); N.append('%s %d' % (s.name, f))
     for st in dict.fromkeys(s.stage for s, _ in todo):      # one place at a time, so only one is ever in memory
@@ -89,7 +89,8 @@ def look(root, a):
     if big: 
         for p, n in zip(P, N): q = os.path.join(out, 'frame %s.jpg' % n.split()[-1]); render.save(q, render.read(p)); say('PICTURE', q)
     else:
-        for i in range(0, len(P), 12): q = os.path.join(out, 'look%s.jpg' % ('' if i == 0 else ' %d' % (i // 12 + 1))); render.contact(P[i:i + 12], q, 6, 360, N[i:i + 12]); say('PICTURE', q, '' if at else '(one shot in twelve steps)' if opt(a, '--steps') else '(first, middle and last frame of each shot)')
+        k = 12 if opt(a, '--steps') else 18
+        for i in range(0, len(P), k): q = os.path.join(out, 'look%s.jpg' % ('' if i == 0 else ' %d' % (i // k + 1))); render.contact(P[i:i + k], q, 6, 360 if k == 12 else 300, N[i:i + k]); say('PICTURE', q, '' if at else '(one shot in twelve steps)' if opt(a, '--steps') else '(six moments of each shot, one shot a row)')
     if len(took) == len(S) and not at and not full and not opt(a, '--steps') and F['words']:      # time real frames of the quickest, the middle and the slowest shot, and place the others between them by their small pictures
         O = sorted(S, key=lambda x: took[x.name]); three = [O[i] for i in dict.fromkeys((0, len(O) // 2, len(O) - 1))]; real = [render.pace(s, tmp) for s in three]
         m = sum((x.stop - x.start + 1) * float(render.np.interp(took[x.name], [took[s.name] for s in three], real)) for x in S) / 60

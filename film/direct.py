@@ -1,7 +1,7 @@
 """A film from a plan. The plan (plan.json) is data: places, people, what they do and the shots. This file is the only
 thing that turns it into calls, and it calls nothing that is not on the lists below, so a plan can never run code or
 reach a file outside the film. How to write one: knowledge/film.md."""
-import json, os, re
+import json, math, os, re
 import kit, surfaces, props, cloth, models, outside, things
 
 HERE = {}
@@ -83,11 +83,20 @@ class Film:
             got = getattr(p, does)(*args, **kw)
         else:
             if what not in HERE: raise Wrong('there is no "%s"' % what)
+            if what == 'spin' and len(args) > 1: args[1] = s.ajar(args[0], args[1], kw)
             got = HERE[what](*args, **kw)
         if c.get('as'):
             if not NAME.match(str(c['as'])): raise Wrong('"%s" cannot be a name' % c['as'])
             s.things[str(c['as'])] = got
         return got
+
+    def ajar(s, leaf, keys, kw):
+        """A door swings from the way it hangs. Angles that count from 0 are counted from there."""
+        if not str(getattr(leaf, 'name', '')).startswith('door leaf') or kw.get('axis', 'z') != 'z' or not isinstance(keys, dict) or not keys: return keys
+        rest = -math.degrees(leaf.rotation_euler.z) % 360; first = keys[min(keys)]; off = abs((first - rest + 180) % 360 - 180)
+        if off < 3: return keys
+        if first == 0: return {f: a + rest for f, a in keys.items()}
+        raise Wrong('this door hangs at %.0f degrees, so its first angle is %.0f, not %.0f' % (rest, rest, first))
 
     def middle(s, on, var):
         """A hole is measured from its edge, a door from its middle. One given where its hole begins stands in the hole."""

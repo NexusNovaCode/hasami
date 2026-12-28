@@ -242,7 +242,7 @@ def bumps(step=6):
                 for j, (p, (_, X, _)) in enumerate(L):
                     for q, (_, Y, _) in L[j + 1:]:
                         d = lambda a: np.linalg.norm(X[i, p.B['i'][a]] - Y[i, q.B['i'][a]])
-                        if d('Hips') < .27 * min(p.k, q.k) and d('Head') < .34 and in_view(s, f, X[i, p.B['i']['Hips']])[0] | in_view(s, f, X[i, p.B['i']['Head']])[0]: note(s, p.name, ' and %s are inside each other' % q.name, None, f)
+                        if d('Hips') < .27 * min(p.k, q.k) and d('Head') < .34 and in_view(s, f, X[i, p.B['i']['Hips']])[0] | in_view(s, f, X[i, p.B['i']['Head']])[0]: note(s, p.name, ' and %s are inside each other' % q.name, None, f, True)
         for o, v in was: o.hide_viewport = v
     bad, look = [], []
     for (sn, who, what, _), g in G.items():
@@ -250,6 +250,43 @@ def bumps(step=6):
         what = {'through': "'s %s %s through %s" % (parts, 'go' if len(g['parts']) > 1 else 'goes', g['o']), 'moves': ' moves through ' + g['o'], 'above': ' stands %.0f cm above %s' % (g['size'] * 100, g['o']), 'deep in': ' stands %.0f cm deep in %s' % (-g['size'] * 100, g['o']), 'self': "'s %s hand is inside their own body" % parts, 'neck': "'s head is turned %.0f degrees against the chest. A neck stops at about 80: turn the body too" % g['size']}.get(what, what)
         (bad if g['must'] > 1 else look).append("Shot '%s', frame %s: %s%s.%s" % (sn, spans(sorted(set(g['f'])), step + 2), who, what, ' A walk is made for flat ground: give every foot its own step with stand_on().' if feet else ''))
     return bad, look[:24] + (['and %d more like these' % (len(look) - 24)] if len(look) > 24 else [])
+def unseen(step=5):
+    """What was staged and no camera shows: people who never come into the picture, things done outside it, and shots where nothing happens. Returns (must fix, worth a look)."""
+    S = FILM['shots']; bad, look = [], []; seen = set(); still = []
+    bones = ('Hips', 'Head', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot')
+    for s in S:
+        F = sorted({*range(s.start, s.stop + 1, step), s.stop}); hid = hidden(s); inside = lambda a, b: a <= s.stop - 8 and b >= s.start + 4
+        busy = 0.; folk = 0; acts = 0
+        for p in models.STAGED:
+            if p.stage != s.stage or p.arm.name in hid or p.arm.parent: continue
+            _, X = p.solve(F)[:2]; X = X[:, [p.B['i'][b] for b in bones]]; on = np.array([in_view(s, f, x) for f, x in zip(F, X)]); here = on.any(1)
+            starts = [(r['f'], 'walks') for r in p.runs[1:] if 'way' in r or not (r['stays'] or r.get('ends') or r['loop'])] + [(a['a'], 'reaches for something') for a in p.acts if a['kind'] == 'touch'] + [(g['a'], 'takes something') for g in p.tail.get('carry', [])]
+            mine = [(f, w) for f, w in starts if s.start - 12 <= f <= s.stop - 12]
+            if not here.any():
+                if mine and s.start > 1: bad.append("Shot '%s': %s %s from frame %d, but is not in the picture at any moment. Bring them in front of the camera, start them earlier, or move the camera." % (s.name, p.name, mine[0][1], mine[0][0]))
+                continue
+            seen.add(p); folk += 1; k = np.where(here)[0]; busy = max(busy, float(np.linalg.norm(np.ptp(X[k], 0), axis=1).max())); acts += sum(s.start - 6 <= a['a'] <= s.stop - 8 for a in p.acts) + len(mine)
+            for a in p.acts:
+                if a['kind'] != 'touch' or not s.start - 6 <= a['a'] <= s.stop - 12: continue
+                g = [f for f in F if a['a'] + a['over'] <= f <= (a['b'] or 1e9)]
+                try: T = models._spots(a['spot'], np.array(g, float)) if g else []
+                except Exception: continue
+                if len(g) and not any(in_view(s, f, t)[0] for f, t in zip(g, T)): look.append("Shot '%s': the %s hand of %s reaches for something at frame %d that is outside the picture. Show the hand and the thing, or do without." % (s.name, 'left' if a['q'] == 'L' else 'right', p.name, a['a']))
+        shown = 0
+        for o, st, a, b in FILM.get('moves', []):
+            if st != s.stage or o.name in hid or not inside(a, b): continue
+            at = []
+            for f in [f for f in F if a <= f <= b] or [max(a, s.start)]:
+                st.frame_set(f); m = [x for x in [o] + list(o.children_recursive) if x.type == 'MESH'][:12]; at += [in_view(s, f, [tuple(x.matrix_world @ V(c)) for x in m for c in x.bound_box]).mean() if m else 1.]
+            if max(at) > .25: shown += 1
+            elif a >= s.start: look.append("Shot '%s': '%s' moves at frames %d-%d and the picture does not show it." % (s.name, o.name, a, b))
+        if folk and not shown and busy < .22:
+            if s.start == 1: bad.append("The first shot '%s' shows somebody who only stands there. Open on something being done: a hand that reaches, somebody who steps up, takes, opens, looks over their shoulder and goes." % s.name)
+            elif not acts: still.append(s.name)
+    for p in models.STAGED:
+        if p not in seen and any(s.stage == p.stage for s in S) and not p.arm.parent: (bad if len(p.runs) > 1 or any(a['kind'] == 'touch' for a in p.acts) else look).append('%s is staged, but never in the picture in any shot. Bring them in, or leave them out.' % p.name)
+    if still: (bad if len(still) > max(1, len(S) // 4) else look).append("In %s the people only stand there. Give each a small act that belongs to the line: they turn to somebody, step closer, put something down, look at what is being talked about." % ', '.join("'%s'" % n for n in still))
+    return bad, list(dict.fromkeys(look))[:16]
 STANDS = ('telephone', 'cup', 'bottle', 'book', 'crate', 'barrel', 'chair', 'armchair', 'desk', 'table', 'bed', 'shelf', 'cabinet', 'console', 'microphone', 'desk lamp', 'floor lamp', 'candle lamp', 'lantern lamp')
 def floating(st):
     """Things that should stand on something and don't."""
@@ -309,7 +346,7 @@ def inspect():
     for e in FILM['sounds']:
         if not e.get('always') and not any(s.stage == e['stage'] and s.start <= e['frame'] <= s.stop for s in S): lost.setdefault((e['stage'].name, e['kind']), []).append(e['frame'])
     for (st, k), v in lost.items(): look.append("Nobody hears the sound '%s' at frame %s. It was written under stage('%s'), and that place isn't on screen then. Write it under the place where it happens." % (k, spans(sorted(v)), st))
-    bad += models.unlikely(S, hidden)
+    bad += models.unlikely(S, hidden); a, b = unseen(); bad += a; look += b
     for p in models.STAGED:
         M = {}
         for s in S:
