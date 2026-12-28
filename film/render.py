@@ -227,7 +227,7 @@ def bumps(step=6):
                             if h: note(s, who, 'through', h[0], f, part == 'body', part=part); break
                     if new and free:
                         knees = [(at('LeftLeg', j) + at('RightLeg', j)) / 2 for j in (i - 1, i)]; W = [solid(st, dg, a, b, own) if (b - a).xy.length > .1 else None for a, b in ((at('Hips', i - 1), at('Hips')), (at(ch, i - 1), at(ch)), knees)]; h = next((h for h in W if h), None)
-                        if h: note(s, who, 'moves', h[0], f, bool(W[0] and W[1]))
+                        if h: note(s, who, 'moves', h[0], f, bool(W[0] or W[1]))
                     low = min('LR', key=lambda q: E[q][0][i][2]); so, later, _ = E[low]; side = 'Left' if low == 'L' else 'Right'
                     if free and np.linalg.norm(later[i] - so[i]) < .012 and at(side + 'Leg').z - at(side + 'Foot').z > .25 * p.k and in_view(s, f, so[i])[0]:
                         h = solid(st, dg, V(so[i]) + V(0, 0, .22), V(so[i]) - V(0, 0, .6), own); gap = so[i][2] - h[1].z if h else 0
