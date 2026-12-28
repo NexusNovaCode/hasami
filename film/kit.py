@@ -351,6 +351,12 @@ def _named(s, n):
         import difflib; near = difflib.get_close_matches(n, sorted({x.name for x in [*C, *s.stage.objects]}), 3, .6)
         raise ValueError("Shot '%s' hides '%s', but nothing in that place is called that. %s" % (s.name, n, 'Did you mean %s?' % ' or '.join("'%s'" % q for q in near) if near else 'The groups there are: %s' % (', '.join(sorted(c.name for c in C)) or 'none')))
     return L
+def meant(thing, law, why):
+    """This one thing breaks this one law because the story says so: a ghost that walks through a wall. Everything else still keeps it."""
+    if law not in ('solid', 'jump', 'weight', 'cause', 'together', 'still'): raise ValueError("meant knows the laws solid jump weight cause together still, not '%s'" % law)
+    if len(str(why).split()) < 3: raise ValueError('meant needs the reason, in the words of the story')
+    o = thing.get('all', thing) if isinstance(thing, dict) else thing; L = [x for v in o.values() if hasattr(v, 'name') for x in [v]] if isinstance(o, dict) else [o]
+    FILM.setdefault('meant', []).append(dict(who=thing, names=sorted({x.name for v in L for x in [v] + list(getattr(v, 'children_recursive', []))}), law=law, why=str(why)[:160]))
 def roll_wheels(S):
     """A wheel turns as far as it rolls, whatever moves the thing it is on. Pedals go round with the wheel that drives them."""
     for o in [o for o in bpy.data.objects if 'rolls' in o]:

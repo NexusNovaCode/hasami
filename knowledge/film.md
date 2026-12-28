@@ -48,6 +48,8 @@ For every shot with an act that is not simply walking, standing, sitting, talkin
 
 Then choose what to show. **A cut is the oldest trick there is.** If one of those moments cannot be done well with the calls below, do not fake it: show the moment before and the moment after, a detail (the hand on the handle, a foot that leaves the ground), the shadow, or somebody's face who sees it. Two honest shots beat one that looks wrong. One mistake is all a viewer remembers.
 
+**Unless the story means it.** A ghost walks through the wall, atoms pass through a sheet of gold, a man vanishes, a cup floats in space. Then break the law, and say so: `meant(thing, law, why)`, with law one of solid, jump, weight, cause, together, still, and why in the words of the story: `{"call": "meant", "args": [{"ref": "ghost"}, "solid", "the narrator says she walks through the wall"]}`. It frees that one thing from that one law and nothing else. Only when the script or the person asks for it, never to silence a fault. And make it look meant: everything round it keeps the laws, the light or a face reacts, and the camera gives it time.
+
 Inside a car or a cabin, build only what the camera sees: a seat, a wheel in the hands, a window edge, and let the world outside move past.
 
 ## True to the body and to the world

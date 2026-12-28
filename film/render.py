@@ -249,8 +249,17 @@ def bumps(step=6):
     for (sn, who, what, _), g in G.items():
         parts = ' and '.join(g['parts']); feet = what in ('through', 'moves') and any(k in g['o'] for k in ('stair', 'step', 'ladder', 'ramp', 'gangway'))
         what = {'through': "'s %s %s through %s" % (parts, 'go' if len(g['parts']) > 1 else 'goes', g['o']), 'moves': ' moves through ' + g['o'], 'above': ' stands %.0f cm above %s' % (g['size'] * 100, g['o']), 'deep in': ' stands %.0f cm deep in %s' % (-g['size'] * 100, g['o']), 'self': "'s %s hand is inside their own body" % parts, 'neck': "'s head is turned %.0f degrees against the chest. A neck stops at about 80: turn the body too" % g['size']}.get(what, what)
-        (bad if g['must'] > 1 else look).append("Shot '%s', frame %s: %s%s.%s" % (sn, spans(sorted(set(g['f'])), step + 2), who, what, ' A walk is made for flat ground: give every foot its own step with stand_on().' if feet else ''))
+        (bad if g['must'] > (0 if ' moves through' in what else 1) else look).append("Shot '%s', frame %s: %s%s.%s" % (sn, spans(sorted(set(g['f'])), step + 2), who, what, ' A walk is made for flat ground: give every foot its own step with stand_on().' if feet else ''))
     return bad, look[:24] + (['and %d more like these' % (len(look) - 24)] if len(look) > 24 else [])
+BREAKS = dict(solid=r'through|inside each other|inside their own|is underneath|deep in', jump=r' jumps | slides ', weight=r'sits on nothing|stays in the air|nothing under it|floats|cm above|in one hand', cause=r"nobody's hand", together=r'stays behind', still=r'only stands? there')
+def on_purpose(bad, look):
+    """What the story means to be impossible is not a fault. It is still said, so somebody can see that it looks meant."""
+    import re; out = [[], []]
+    for i, L in enumerate((bad, look)):
+        for x in L:
+            m = next((m for m in FILM.get('meant', []) if re.search(BREAKS[m['law']], x) and any(re.search(r"(?<![\w.])%s(?![\w.]*\w)" % re.escape(n), x) for n in m['names'])), None)
+            out[1 if m else i].append('On purpose (%s): %s Make sure the picture shows it is meant.' % (m['why'], x) if m else x)
+    return out[0], out[1]
 ALIVE = ('car', 'train', 'ship', 'plane', 'planet', 'cloud', 'smoke', 'dust', 'sea', 'wave', 'bicycle', 'body', 'curtain', 'cloth', 'flag', 'hand', 'pendulum', 'second', 'snow', 'rain', 'propeller', 'blade', 'wheel', 'crank', 'air', 'star', 'moon', 'sun', 'leaf fall', 'bird')
 def laws():
     """What is true of everything, whatever the story is. Nothing jumps. Nothing hangs in the air. Nobody sits on nothing. Whoever is on a thing goes with it. A thing moves because something moves it. Returns (must fix, worth a look)."""
@@ -399,7 +408,7 @@ def inspect():
             if s.stage == p.stage and p.arm.name not in hidden(s):
                 for f, h, d in p.misses(range(s.start, s.stop + 1, 2)): M.setdefault((s.name, h), []).append((f, d))
         for (sn, h), v in M.items(): bad.append("Shot '%s': the %s of %s is up to %.0f cm away from the spot it was given, frames %s. It's further than they can reach. Bring them closer, or move the spot." % (sn, h, p.name, max(d for _, d in v) * 100, spans([f for f, _ in v])))
-    a, b = bumps(); return bad + a, look + b
+    a, b = bumps(); return on_purpose(bad + a, look + b)
 def plan():
     """Everything the sound and the captions need, so the film can be finished without opening the scene again."""
     S = FILM['shots']; out = []; on = lambda st, f: next((s for s in S if s.start <= f <= s.stop and s.stage == st), None)

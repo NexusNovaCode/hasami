@@ -5,7 +5,7 @@ import json, math, os, re
 import kit, surfaces, props, cloth, models, outside, things
 
 HERE = {}
-for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone scatter attach drape sky sun soft spot bulb haze far move spin grow drop fade flash appear glide'),
+for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone scatter attach drape sky sun soft spot bulb haze far move spin grow drop fade flash appear glide meant'),
                    (surfaces, 'mat glow glass water'),
                    (props, 'M wall room door window stairs table desk chair bed cushion shelf cabinet cup bottle book papers document frame clock run_clock telephone microphone console crate barrel radiator fence torch lamp'),
                    (models, 'model piece surface skyphoto actor'),

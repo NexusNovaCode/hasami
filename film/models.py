@@ -826,7 +826,7 @@ def cuts(S):
                 for a in p.acts:      # what their hands and eyes were doing ends, or has begun, at the cut
                     if a['b'] and abs(a['b'] - c) <= 3: a['b'] = c - 1; a['out'] = 1
                     if abs(a['a'] - c) <= 3: a['a'] = c; a['over'] = 0
-        for a in p.acts:      # in the middle of a shot a hand, a foot or a head takes time to get there and to come back
+        for a in p.acts if not any(m['who'] is p and m['law'] == 'jump' for m in _film().get('meant', [])) else []:      # in the middle of a shot a hand, a foot or a head takes time to get there and to come back
             if a['a'] > 1 and all(abs(a['a'] - x.start) > 3 for x in S): a['over'] = max(a['over'], 8)
             if a['b'] and all(abs(a['b'] + 1 - x.start) > 3 for x in S): a['out'] = max(a['out'], 10)
         p.runs.sort(key=lambda r: r['f']); p.memo.clear()
