@@ -60,6 +60,10 @@ Every one of these has spoiled a film. They cost nothing to get right.
 - **Nobody is in two places.** Somebody is where their last movement left them, and a run goes on until the next one begins. In a shot people walk (`go`); they are only put somewhere (`play` with `at`) on the frame where a shot begins. At 1.2 metres a second a walk covers two and a half metres in a two second shot: start it before the cut if they must arrive.
 - **The camera sees the act.** Before you write a shot, say where the hand is, where the thing is and where the camera is. The hand, the thing and the face, or at least two of the three, are in the frame, and no back or door is between. Stand to the side of a person at a door or a table, not behind them.
 - **Everybody has room.** Two people stand 0.7 m apart or more, unless they touch. Nobody walks through a table: give `go` a point to pass on the way round.
+- **A phone is small.** In most shots one person fills half the height of the picture or more, and every third shot is closer: a face, a hand, a thing. A wide shot is for arriving somewhere, once.
+- **We know who it is about.** The first time the main person is seen, we see their face, nearer and better lit than anybody else. They keep the same clothes.
+- **The world goes on.** A road has a verge, fences, trees, houses far off, wheel tracks, somebody else on it; a room has what its owner left lying about. Something close to the lens, the act in the middle, something far. A flat ground under an empty sky looks unfinished.
+- **The picture is never left empty.** When somebody walks out of it, cut while they are still in it.
 - **Everyone staged is seen, and everyone seen does something.** People in the back shift, look round, step aside. Give them different movements and different starts (`skip`), or they move like one person.
 - **Real sizes.** A door 2.04 m, a table 0.75, a chair seat 0.45, a cup 0.09, a letter 0.22 wide.
 

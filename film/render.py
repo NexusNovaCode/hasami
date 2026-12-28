@@ -72,14 +72,14 @@ def finish_nodes(s, quality, full=False):
     for n, v in (('Type', 'Bloom'), ('Quality', 'Medium'), ('Threshold', 1.6), ('Strength', .30), ('Size', .55), ('Smoothness', .4), ('Maximum', 12.)):
         if n in gl.inputs: gl.inputs[n].default_value = v
     im = gl.outputs['Image']; el = N.new('CompositorNodeEllipseMask'); 
-    for n, v in (('Size', (.98, .98)), ('Position', (.5, .5))):
+    for n, v in (('Size', (1.04, 1.04 * s.render.resolution_y / s.render.resolution_x)), ('Position', (.5, .5))):      # its height counts in widths: a tall picture had a bright circle in its middle
         if n in el.inputs: el.inputs[n].default_value = v
     bl = N.new('CompositorNodeBlur'); L.new(el.outputs[0], bl.inputs['Image'])
     for n, v in (('Size', (s.render.resolution_x * .22, s.render.resolution_x * .22)), ('Type', 'Fast Gaussian'), ('Extend Bounds', False)):
         if n in bl.inputs:
             try: bl.inputs[n].default_value = v
             except Exception as e: print('lens', n, e)
-    m = N.new('ShaderNodeMapRange'); L.new(bl.outputs[0], m.inputs[0]); m.inputs[3].default_value = .52; m.inputs[4].default_value = 1.; x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1.; L.new(im, x.inputs[6]); L.new(m.outputs[0], x.inputs[7]); o = N.new('NodeGroupOutput'); L.new(x.outputs[2], o.inputs[0]); s.compositing_node_group = g; s.render.use_compositing = True
+    m = N.new('ShaderNodeMapRange'); L.new(bl.outputs[0], m.inputs[0]); m.inputs[3].default_value = .66; m.inputs[4].default_value = 1.; x = N.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1.; L.new(im, x.inputs[6]); L.new(m.outputs[0], x.inputs[7]); o = N.new('NodeGroupOutput'); L.new(x.outputs[2], o.inputs[0]); s.compositing_node_group = g; s.render.use_compositing = True
 
 def dress_shot(s, on=True):
     """Hide what this shot asked to hide, and put it back afterwards."""
@@ -308,6 +308,38 @@ def laws():
                 st.frame_set(int(b) + 3); C = corners(o, int(b) + 3); c = C.mean(0); c[2] = C[:, 2].min() + .02
                 if in_view(s, int(b) + 3, C).any() and not under(st, K.dg(st), c, .09, {o.name} | {x.name for x in o.children_recursive} | folk | hid): bad.append("Shot '%s', frame %d: %s lets go of '%s' and it stays in the air. Set it down on something, or let it fall with drop." % (s.name, b, g['who'].name, o.name))
     return list(dict.fromkeys(bad)), list(dict.fromkeys(look))[:12]
+def framed(S):
+    """Is there something to look at? People big enough to read, a picture that is never left empty, and a world behind them."""
+    bad, look, small, bare = [], [], [], []; tall = SHAPE[1] / max(SHAPE); wide = SHAPE[0] / max(SHAPE)
+    for s in S:
+        st = s.stage; hid = hidden(s); F = list(range(s.start, s.stop + 1, 4)); A = [p for p in models.STAGED if p.stage == st and p.arm.name not in hid]; most = 0.; there = np.zeros(len(F), bool)
+        for p in A:
+            X = p.world(p.solve(F)[1], F)[:, [p.B['i'][b] for b in ('Head', 'Hips', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot')]]
+            for i, f in enumerate(F):
+                if not in_view(s, f, X[i]).any(): continue
+                there[i] = True; a, q, _ = K.camera_at(s, f); d = (V(X[i, 1]) - a).dot((q - a).normalized()); lens = s.lens if s.lens_to is None else max(s.lens, s.lens_to); most = max(most, 1.75 * p.k * lens / 36. / max(d, .1) / tall)
+        if there.any():
+            if most < .34: small.append((s.name, most))
+            for o, t, a, b in FILM.get('moves', []):
+                if t != st or o.name in hid: continue
+                for i, f in enumerate(F):
+                    if a - 6 <= f <= b + 6 and not there[i]: M = [x for x in [o] + list(o.children_recursive) if x.type == 'MESH'][:10]; there[i] = bool(M) and in_view(s, f, [tuple(K.place(x, f).translation) for x in M]).any()
+            gone = [f for f, t in zip(F, there) if not t]
+            if len(gone) * 4 > 16: bad.append("Shot '%s', frames %s: everybody has left the picture and it shows nothing. Cut earlier, let the camera go with them, or keep them in it." % (s.name, spans(gone, 6)))
+        f = (s.start + s.stop) // 2; st.frame_set(f); dg = K.dg(st); a, q, _ = K.camera_at(s, f); v = (q - a).normalized(); r = v.cross(V(0, 0, 1)); r = r.normalized() if r.length > 1e-4 else V(1, 0, 0); u = r.cross(v); lens = s.lens; full = 0; n = 0; what = set()
+        for x in np.linspace(-.92, .92, 9):
+            for y in np.linspace(-.92, .92, 14):
+                w = (v + (r * x * wide + u * y * tall) * 18. / lens).normalized(); b = a.copy(); n += 1
+                for _ in range(8):
+                    hit, loc, nn, i, o, m = st.ray_cast(dg, b, w, distance=400.)
+                    if not hit: break
+                    if o.name in hid or o.hide_render or o.name.startswith(AIRY): b = loc + w * .004; continue
+                    if not (nn.z > .9 and loc.z < .12): full += 1; what.add(o.name)
+                    break
+        if full / n < .30 or full / n < .60 and len(what) < 4: bare.append(s.name)
+    if small: (bad if len(small) > max(1, len(S) // 4) else look).append("People are tiny in %s: on a phone nobody can read what they do. Come closer or use a longer lens: in most shots somebody fills at least half of the height, and in some only a face or a hand is seen." % ', '.join("'%s'" % a for a, _ in small))
+    if bare: (bad if len(bare) > len(S) // 3 else look).append("The world is bare in %s: ground, sky and hardly a thing. Put in what belongs to that place and time (buildings, trees, fences, carts, people, things on the ground), some close to the camera and some far, or choose an angle with something behind them." % ', '.join("'%s'" % a for a in bare))
+    return bad, look
 def unseen(step=5):
     """What was staged and no camera shows: people who never come into the picture, things done outside it, and shots where nothing happens. Returns (must fix, worth a look)."""
     S = FILM['shots']; bad, look = [], []; seen = set(); still = []
@@ -341,6 +373,7 @@ def unseen(step=5):
         if folk and not shown and busy < .22:
             if s.start == 1: bad.append("The first shot '%s' shows somebody who only stands there. Open on something being done: a hand that reaches, somebody who steps up, takes, opens, looks over their shoulder and goes." % s.name)
             elif not acts: still.append(s.name)
+    a, b = framed(S); bad += a; look += b
     for p in models.STAGED:
         if p not in seen and any(s.stage == p.stage for s in S) and not p.arm.parent: (bad if len(p.runs) > 1 or any(a['kind'] == 'touch' for a in p.acts) else look).append('%s is staged, but never in the picture in any shot. Bring them in, or leave them out.' % p.name)
     if still: (bad if len(still) > max(1, len(S) // 4) else look).append("In %s the people only stand there. Give each a small act that belongs to the line: they turn to somebody, step closer, put something down, look at what is being talked about." % ', '.join("'%s'" % n for n in still))
