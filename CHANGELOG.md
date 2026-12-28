@@ -6,6 +6,11 @@
 - A note on a filmed story films only the shots that changed, not the whole film again.
 - People in filmed stories move more naturally. They walk to a place, set off and stop with weight, turn their whole body the short way, and no longer slide or jump to a new spot in the middle of a shot. Something big, like a painting, is held in two hands and moves with the body instead of passing through the legs. A shot where somebody slides, or carries a big thing in one hand, is sent back for repair before filming.
 - The first shot of a filmed story is something happening, not somebody standing there, and famous things have their real size.
+- Laws instead of a list of situations. Whatever a story asks for, Hasami now measures the same few things on every frame of a filmed story before it is filmed: nobody and nothing jumps, nothing hangs in the air, nobody sits on nothing or is left behind by what they ride in, people do not stand inside each other, whoever has something to do is in the picture, and the first shot is not somebody standing still. What breaks a law goes back for repair.
+- For each story the AI first writes down what every line shows and why, and works out the acts that are hard to get right, moment by moment. What cannot be done well is left to a cut.
+- The AI now sees six moments of each shot instead of three, so it can judge movement and not only pictures.
+- People can ride in and on things that move, and there is a bicycle. Wheels turn as far as they roll; before, a car's wheels stood still.
+- A hand, a foot or a head never snaps to a place in the middle of a shot.
 - Doors stand in their doorways: a door given where its hole in the wall begins is moved to the middle of it.
 - `hasami film look` and `hasami film apply` take a film plan written by hand or by your own agent, and film only the shots that changed.
 - The README says exactly what Hasami fetches from the internet.

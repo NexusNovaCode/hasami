@@ -190,7 +190,7 @@ def solid(st, dg, a, b, own):
     for _ in range(14):
         hit, loc, n, i, o, m = st.ray_cast(dg, a, v, distance=max(.001, end))
         if not hit: return None
-        if o.name in own or o.hide_render or 'air' in o or 'puff' in o or o.name.startswith(AIRY + ('cloth', 'blanket', 'curtain')) or limp(o): end -= (loc - a).length + .003; a = loc + v * .003; continue
+        if o.name in own or o.hide_render or 'air' in o or 'puff' in o or o.name.startswith(AIRY + ('cloth', 'blanket', 'curtain', 'cushion')) or limp(o): end -= (loc - a).length + .003; a = loc + v * .003; continue
         return o, loc
 def in_view(s, f, X, edge=1.02):
     """Which of some points are inside the picture on a frame."""
@@ -215,8 +215,9 @@ def bumps(step=6):
             for i, f in enumerate(F):
                 st.frame_set(f); dg = K.dg(st); new = i > 0
                 for p, (D, X, E) in P.items():
+                    own = gone | hid | ({x.name for x in p.rides[0].children_recursive} if p.rides and not p.feet else set())      # legs go round a saddle
                     B = p.B['i']; free = not p.arm.parent; own_ = {q: E[q][2][i] - X[i, B['Spine2' if 'Spine2' in B else 'Spine1']] for q in 'LR'}
-                    if not free: M = np.array(p.arm.parent.matrix_world @ p.arm.matrix_parent_inverse); X[i] = X[i] @ M[:3, :3].T + M[:3, 3]      # they ride on something that moves
+                    if not free: X[i] = p.world(X[i:i + 1], [f])[0] if p.rides else X[i] @ (M := np.array(p.arm.parent.matrix_world @ p.arm.matrix_parent_inverse))[:3, :3].T + M[:3, 3]      # they ride on something that moves
                     ch = 'Spine2' if 'Spine2' in B else 'Spine1'; at = lambda b, j=i: V(X[j, B[b]]); who = p.name
                     if not in_view(s, f, X[i, [B[b] for b in ('Hips', ch, 'Head', 'LeftHand', 'RightHand', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot')]]).any(): continue
                     for part, L in (('body', ('Hips', ch, 'Head')), ('left arm', ('LeftArm', 'LeftForeArm', 'LeftHand')), ('right arm', ('RightArm', 'RightForeArm', 'RightHand')), ('left leg', ('LeftUpLeg', 'LeftLeg', 'LeftFoot')), ('right leg', ('RightUpLeg', 'RightLeg', 'RightFoot'))):
@@ -250,6 +251,50 @@ def bumps(step=6):
         what = {'through': "'s %s %s through %s" % (parts, 'go' if len(g['parts']) > 1 else 'goes', g['o']), 'moves': ' moves through ' + g['o'], 'above': ' stands %.0f cm above %s' % (g['size'] * 100, g['o']), 'deep in': ' stands %.0f cm deep in %s' % (-g['size'] * 100, g['o']), 'self': "'s %s hand is inside their own body" % parts, 'neck': "'s head is turned %.0f degrees against the chest. A neck stops at about 80: turn the body too" % g['size']}.get(what, what)
         (bad if g['must'] > 1 else look).append("Shot '%s', frame %s: %s%s.%s" % (sn, spans(sorted(set(g['f'])), step + 2), who, what, ' A walk is made for flat ground: give every foot its own step with stand_on().' if feet else ''))
     return bad, look[:24] + (['and %d more like these' % (len(look) - 24)] if len(look) > 24 else [])
+ALIVE = ('car', 'train', 'ship', 'plane', 'planet', 'cloud', 'smoke', 'dust', 'sea', 'wave', 'bicycle', 'body', 'curtain', 'cloth', 'flag', 'hand', 'pendulum', 'second', 'snow', 'rain', 'propeller', 'blade', 'wheel', 'crank', 'air', 'star', 'moon', 'sun', 'leaf fall', 'bird')
+def laws():
+    """What is true of everything, whatever the story is. Nothing jumps. Nothing hangs in the air. Nobody sits on nothing. Whoever is on a thing goes with it. A thing moves because something moves it. Returns (must fix, worth a look)."""
+    S = FILM['shots']; bad, look = [], []; folk = {o.name for p in models.STAGED for o in p.col.objects}; mov = FILM.get('moves', [])
+    def under(st, dg, a, far, own):
+        a = V(a); end = far
+        for _ in range(12):
+            hit, loc, n, i, x, m = st.ray_cast(dg, a, V(0, 0, -1), distance=max(.001, end))
+            if not hit: return None
+            if x.name in own or x.hide_render or x.name.startswith(AIRY): end -= (a - loc).length + .003; a = loc - V(0, 0, .003); continue
+            return x
+    def corners(o, f): return np.array([tuple(K.place(x, f) @ V(c)) for x in [o] + list(o.children_recursive) if x.type == 'MESH' for c in x.bound_box][:400] or [tuple(K.place(o, f).translation)])
+    for s in S:
+        st = s.stage; hid = hidden(s); F = list(range(s.start, s.stop + 1)); A = [p for p in models.STAGED if p.stage == st and p.arm.name not in hid]; X = {p: p.world(p.solve(F)[1], F) for p in A}
+        if len(F) < 5: continue
+        for p in A:      # a body has weight: no part of it can be somewhere else a moment later
+            b = [p.B['i'][n] for n in ('Hips', 'Head', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot')]; Y = X[p][:, b]; on = np.array([in_view(s, f, y) for f, y in zip(F, Y)])[1:-1]; a = np.linalg.norm(Y[2:] - 2 * Y[1:-1] + Y[:-2], axis=2) * on
+            for j, n in enumerate(('hips', 'head', 'left hand', 'right hand', 'left foot', 'right foot')):
+                k = int(a[:, j].argmax())
+                if a[k, j] > (.10 if j < 2 else .20): bad.append("Shot '%s', frame %d: the %s of %s jumps %.0f cm from one frame to the next. Start that act earlier, give it a longer over, or put the change at a cut." % (s.name, F[k + 1], n, p.name, a[k, j] * 100))
+            r = next((r for r in reversed(p.runs) if r['f'] <= s.start + 3), None)
+            if r and 'sit_' in r['name'] and not any(w in r['name'] for w in ('down', 'stand', 'invite')) and not p.tips:
+                f = (s.start + s.stop) // 2; st.frame_set(f); h = X[p][f - s.start, p.B['i']['Hips']]
+                if in_view(s, f, h)[0] and not under(st, K.dg(st), h + [0, 0, .1], .55, folk | hid): bad.append("Shot '%s': %s sits on nothing. Put a seat under them, or let them stand." % (s.name, p.name))
+        for o in {id(m[0]): m[0] for m in mov if m[1] == st and m[0].name not in hid and m[2] <= s.stop and m[3] >= s.start}.values():
+            G = [(max(a, s.start), min(b, s.stop)) for q, t, a, b in mov if q is o and a <= s.stop and b >= s.start]; P = np.array([tuple(K.place(o, f).translation) for f in F]); d = np.linalg.norm(np.diff(P, axis=0), axis=1); k = int(d.argmax()); near = np.delete(d[max(0, k - 3):k + 4], min(k, 3))
+            if d[k] > .3 and d[k] > 4 * max(near): bad.append("Shot '%s', frame %d: '%s' jumps %.1f m in one frame. Move it over time, or at a cut." % (s.name, F[k + 1], o.name, d[k])); continue
+            f0, f1 = min(a for a, _ in G), max(b for _, b in G); C = corners(o, f0); lo, hi = C.min(0), C.max(0); far = np.linalg.norm(P[f1 - s.start] - P[f0 - s.start])
+            if far > .5:
+                for p in A:
+                    if p.arm.parent or p.rides: continue
+                    h = X[p][:, p.B['i']['Hips']]; a, b = h[f0 - s.start], h[f1 - s.start]
+                    if (a[:2] > lo[:2]).all() and (a[:2] < hi[:2]).all() and lo[2] - .3 < a[2] < hi[2] + 1.3 and np.linalg.norm(b - a) < far / 2: bad.append("Shot '%s': '%s' moves away and %s, who is in or on it, stays behind. Say %s.ride once." % (s.name, o.name, p.name, p.name))
+            if f0 > s.start and 'fell' not in o and o.type != 'LIGHT' and not o.name.lower().startswith(ALIVE) and np.linalg.norm(hi - lo) < 4:
+                T = [f for f in range(max(s.start, f0 - 4), min(s.stop, f0 + 8) + 1, 3)]; hand = any((np.maximum(np.maximum(c.min(0) - y, y - c.max(0)), 0) ** 2).sum() < .3 ** 2 for f in T for c in [corners(o, f)] for p in A for y in X[p][f - s.start, [p.B['i']['LeftHand'], p.B['i']['RightHand']]])
+                if not hand and any(in_view(s, f0, c)[0] for c in C[::4]): look.append("Shot '%s', frame %d: '%s' starts to move and nobody's hand is on it. Somebody touches it first, or the picture shows what moves it." % (s.name, f0, o.name))
+        for L in models.CARRIED.values():
+            for g in L:
+                o, b = g['obj'], g['b']
+                if b is None or not s.start <= b < s.stop - 4 or o.name not in st.objects or o.name in hid: continue
+                if any(h is not g and h['a'] <= b + 3 and (h['b'] or 1e9) > b for h in L) or any(m[0] is o and m[2] <= b + 4 <= m[3] + 4 for m in mov): continue
+                st.frame_set(int(b) + 3); C = corners(o, int(b) + 3); c = C.mean(0); c[2] = C[:, 2].min() + .02
+                if in_view(s, int(b) + 3, C).any() and not under(st, K.dg(st), c, .09, {o.name} | {x.name for x in o.children_recursive} | folk | hid): bad.append("Shot '%s', frame %d: %s lets go of '%s' and it stays in the air. Set it down on something, or let it fall with drop." % (s.name, b, g['who'].name, o.name))
+    return list(dict.fromkeys(bad)), list(dict.fromkeys(look))[:12]
 def unseen(step=5):
     """What was staged and no camera shows: people who never come into the picture, things done outside it, and shots where nothing happens. Returns (must fix, worth a look)."""
     S = FILM['shots']; bad, look = [], []; seen = set(); still = []
@@ -258,8 +303,8 @@ def unseen(step=5):
         F = sorted({*range(s.start, s.stop + 1, step), s.stop}); hid = hidden(s); inside = lambda a, b: a <= s.stop - 8 and b >= s.start + 4
         busy = 0.; folk = 0; acts = 0
         for p in models.STAGED:
-            if p.stage != s.stage or p.arm.name in hid or p.arm.parent: continue
-            _, X = p.solve(F)[:2]; X = X[:, [p.B['i'][b] for b in bones]]; on = np.array([in_view(s, f, x) for f, x in zip(F, X)]); here = on.any(1)
+            if p.stage != s.stage or p.arm.name in hid or (p.arm.parent and not p.rides): continue
+            _, X = p.solve(F)[:2]; X = p.world(X, F)[:, [p.B['i'][b] for b in bones]]; on = np.array([in_view(s, f, x) for f, x in zip(F, X)]); here = on.any(1)
             starts = [(r['f'], 'walks') for r in p.runs[1:] if 'way' in r or not (r['stays'] or r.get('ends') or r['loop'])] + [(a['a'], 'reaches for something') for a in p.acts if a['kind'] == 'touch'] + [(g['a'], 'takes something') for g in p.tail.get('carry', [])]
             mine = [(f, w) for f, w in starts if s.start - 12 <= f <= s.stop - 12]
             if not here.any():
@@ -269,7 +314,7 @@ def unseen(step=5):
             for a in p.acts:
                 if a['kind'] != 'touch' or not s.start - 6 <= a['a'] <= s.stop - 12: continue
                 g = [f for f in F if a['a'] + a['over'] <= f <= (a['b'] or 1e9)]
-                try: T = models._spots(a['spot'], np.array(g, float)) if g else []
+                try: T = p.world(p.aboard(a['spot'], models._spots(a['spot'], np.array(g, float)), g), g) if g else []
                 except Exception: continue
                 if len(g) and not any(in_view(s, f, t)[0] for f, t in zip(g, T)): look.append("Shot '%s': the %s hand of %s reaches for something at frame %d that is outside the picture. Show the hand and the thing, or do without." % (s.name, 'left' if a['q'] == 'L' else 'right', p.name, a['a']))
         shown = 0
@@ -346,7 +391,8 @@ def inspect():
     for e in FILM['sounds']:
         if not e.get('always') and not any(s.stage == e['stage'] and s.start <= e['frame'] <= s.stop for s in S): lost.setdefault((e['stage'].name, e['kind']), []).append(e['frame'])
     for (st, k), v in lost.items(): look.append("Nobody hears the sound '%s' at frame %s. It was written under stage('%s'), and that place isn't on screen then. Write it under the place where it happens." % (k, spans(sorted(v)), st))
-    bad += models.unlikely(S, hidden); a, b = unseen(); bad += a; look += b
+    bad += models.unlikely(S, hidden); 
+    for law in (unseen, laws): a, b = law(); bad += a; look += b
     for p in models.STAGED:
         M = {}
         for s in S:

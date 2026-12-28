@@ -185,15 +185,31 @@ def car(at, turn=0., kind='1970', color='#2a3b46', lights=False, m=None):
         for q in (1, -1):
             w = [lathe([(r * .62, -.10), (r * .97, -.10), (r, -.07), (r, .07), (r * .97, .10), (r * .62, .10)], (0, 0, 0), ru, 40), lathe([(r * .64, -.08), (r * .60, .02), (r * .30, .05), (r * .12, .08), (0, .085)], (0, 0, 0), ch if kind != 'truck' else M('iron'), 32)]; h = bpy.data.objects.new('wheel', None); FILM['col'].objects.link(h)
             for o in w: o.parent = h
-            h.rotation_mode = 'QUATERNION'; h.rotation_quaternion = V(R((0, 0, 0), turn, q, 0)).to_track_quat('Z', 'Y'); h.location = X(q * (tw - .055), y, r); W.append(h); ps.append(h); a = lathe([(r * 1.16, 0), (r * 1.16, .02), (0, .02)], (0, 0, 0), M('plastic', '#050505', rough=.9), 36); a.rotation_mode = 'QUATERNION'; a.rotation_quaternion = h.rotation_quaternion; a.location = X(q * (tw - .012), y, r + .03) if kind != '1930' else X(0, y, r); ps.append(a)
+            h.rotation_mode = 'QUATERNION'; h.rotation_quaternion = V(R((0, 0, 0), turn, q, 0)).to_track_quat('Z', 'Y'); h.location = X(q * (tw - .055), y, r); h['rolls'] = r; W.append(h); ps.append(h); a = lathe([(r * 1.16, 0), (r * 1.16, .02), (0, .02)], (0, 0, 0), M('plastic', '#050505', rough=.9), 36); a.rotation_mode = 'QUATERNION'; a.rotation_quaternion = h.rotation_quaternion; a.location = X(q * (tw - .012), y, r + .03) if kind != '1930' else X(0, y, r); ps.append(a)
             if kind == '1930': k = 14; f = loft([[(-(q * .80 + s * .17), y + (r + .10) * math.cos(a), max(.34, r + (r + .10) * math.sin(a)) + z) for s, z in ((-1, 0), (1, -.03), (1, .0), (-1, .03))] for a in [math.pi * (i / k * 1.06 - .03) for i in range(k + 1)]], m, 'fender', sub=1); fix(f); ps.append(f)
     if kind == '1930': ps += [box((.24, 1.5, .04), X(q * .82, .05, .40), M('rubber'), turn) for q in (1, -1)]
     return dict(all=whole('car', ps, at, turn), wheels=W, lights=L)
 def roll(c, path, ease='smooth'):
     """Drive a car along {frame: (x, y, z)} in a straight line with its wheels turning."""
-    fs = sorted(path); d = 0.
-    for a, b in zip(fs, fs[1:]): d += (V(path[b]) - V(path[a])).length
     K.move(c['all'], path, ease); return c
+def wheel(at, r=.34, turn=0., thick=.04, spokes=14, m=None):
+    """One wheel that stands on the ground at `at` and rolls the way `turn` points. Attach it to anything that moves (a cart, a pram, a barrow) and it turns as far as it rolls."""
+    ru = m or M('rubber'); ch = M('chrome'); n = 40; ring = lambda rr, t, mm: lathe([(rr + t * math.cos(6.2832 * i / 8), t * math.sin(6.2832 * i / 8)) for i in range(9)], (0, 0, 0), mm, n); w = [ring(r - thick / 2, thick / 2, ru), ring(r - thick * 1.1, thick * .3, ch), rod((0, 0, -.04), (0, 0, .04), .02, ch)]
+    w += [rod((.015 * math.cos(a), .015 * math.sin(a), .03 * (-1) ** i), ((r - thick) * math.cos(a), (r - thick) * math.sin(a), 0), .0016, ch, sides=6) for i in range(spokes) for a in [6.2832 * i / spokes]]
+    h = bpy.data.objects.new('wheel', None); FILM['col'].objects.link(h)
+    for o in w: o.parent = h
+    h.rotation_mode = 'QUATERNION'; h.rotation_quaternion = V(R((0, 0, 0), turn, 1, 0)).to_track_quat('Z', 'Y'); h.location = R(tuple(V(*at[:2], at[2] if len(at) > 2 else 0)), turn, 0, 0, r); h['rolls'] = r; return h
+def bicycle(at, turn=0., color='#1f3b34'):
+    """Stands on the ground at `at`, heading `turn`. Returns dict(all, wheels, seat, hands, feet): p.ride(bike) puts somebody on it, and move(bike['all'], ...) rides it, pedals and all."""
+    X = lambda x, y, z: R(at if len(at) > 2 else (*at, 0), turn, x, y, z); m = mat('bike ' + color, 'paint', color, rough=.3, wear=.3, coat=.4); ch = M('chrome'); k = M('leather', '#2a1d14'); t = lambda a, b, r=.015, mm=m: rod(X(*a), X(*b), r, mm)
+    bb = (0, -.08, .28); st = (0, -.24, .80); hd = (0, .40, .82); rw, fw = (0, -.52, .34), (0, .56, .34)
+    ps = [t(bb, st), t(bb, (0, .42, .68)), t((0, -.21, .72), hd), t((0, .43, .64), (0, .385, 1.04)), t((0, -.24, .80), (0, -.255, .90), .012, ch)] + [t((x, *bb[1:]), (x, *rw[1:]), .009) for x in (.05, -.05)] + [t((x, -.22, .74), (x, *rw[1:]), .008) for x in (.05, -.05)] + [t((x, .425, .66), (x, *fw[1:]), .011) for x in (.05, -.05)]
+    ps += [pipe([X(*p) for p in ((.27, .13, 1.10), (.25, .30, 1.11), (0, .385, 1.05), (-.25, .30, 1.11), (-.27, .13, 1.10))], .011, ch), box((.13, .26, .05), X(0, -.27, .90), k, turn, .02, 'cushion')]
+    W = [wheel(X(0, y, 0), .34, turn) for y in (-.52, .56)]; c = bpy.data.objects.new('crank', None); FILM['col'].objects.link(c); c.rotation_mode = 'QUATERNION'; c.rotation_quaternion = V(R((0, 0, 0), turn, 1, 0)).to_track_quat('Z', 'Y'); c.location = X(*bb); c['rolls'] = .80; bpy.context.view_layer.update(); feet = {}
+    for q, x, e in (('R', .12, 1), ('L', -.12, -1)): d = rod(X(x * .7, *bb[1:]), X(x * .7, bb[1], bb[2] + .17 * e), .009, ch); p = box((.09, .08, .022), X(x, bb[1], bb[2] + .17 * e - .011), k, turn, .004, 'pedal'); [K.attach(o, c) for o in (d, p)]; feet[q] = p
+    g = bpy.data.objects.new('bicycle', None); FILM['col'].objects.link(g); g.location = X(0, 0, 0); g.rotation_euler = (0, 0, -rad(turn)); bpy.context.view_layer.update()
+    for o in ps + W + [c]: K.attach(o, g)
+    return dict(all=g, wheels=W, seat=(X(0, -.25, .925), turn), hands=dict(L=X(-.267, .16, 1.115), R=X(.267, .16, 1.115)), feet=feet, lean=18)
 def train(at, turn=0., kind='diesel', coaches=2, color='#1f3a2c', lit=False, light=True):
     """at is the front of the engine, on the track's middle line. kind: diesel, steam, metro. Stands on rails() .32 high. Returns dict(all, light, length)."""
     X = lambda x, y=0, z=0: R(at, turn, x, y, z + .32); m = mat('engine ' + color, 'paint', color, rough=.34, wear=.25, dirt=.5, coat=.3); k = M('iron', '#151617'); gl = glow('carriage window', '#ffd59a', 2.2) if lit else M('plastic', '#07090b', rough=.06); ps = []; L = None; y0 = 0.

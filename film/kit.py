@@ -5,7 +5,7 @@ Things that stand on something take at=(x, y, z) as the middle of their undersid
 Time: 30 frames a second, frame 1 is the first. when('word') is the frame on which the narrator says it."""
 import bpy, bmesh, math, os, sys, json, random
 import numpy as np
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Matrix, Euler, Quaternion
 from mathutils.bvhtree import BVHTree
 from surfaces import *
 import people
@@ -267,7 +267,7 @@ def drop(o, start, to, bounce=.22, spin_by=(0, 0, 0), g=9.81):
     m0 = people.where(o, start); a = m0.to_translation(); b = V(to); h = max(.001, a.z - b.z); T = math.sqrt(2 * h / g); n = max(1, round(T * FPS)); K = {}; r0 = list(m0.to_euler('XYZ')); o.rotation_mode = 'XYZ'
     fs = []; ps = []; t0 = 0; v = 0; hop = h * bounce ** 2
     for i in range(n + 1): u = i / n; fs.append(start + i); ps.append(V(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z - h * u * u))
-    f = start + n; FILM.setdefault('moves', []).append((o, FILM['stage'], start, f))
+    f = start + n; FILM.setdefault('moves', []).append((o, FILM['stage'], start, f)); o['fell'] = start
     while hop > .003:
         k = max(2, round(2 * math.sqrt(2 * hop / g) * FPS))
         for i in range(1, k + 1): u = i / k; fs.append(f + i); ps.append(V(b.x, b.y, b.z + 4 * hop * u * (1 - u)))
@@ -351,13 +351,25 @@ def _named(s, n):
         import difflib; near = difflib.get_close_matches(n, sorted({x.name for x in [*C, *s.stage.objects]}), 3, .6)
         raise ValueError("Shot '%s' hides '%s', but nothing in that place is called that. %s" % (s.name, n, 'Did you mean %s?' % ' or '.join("'%s'" % q for q in near) if near else 'The groups there are: %s' % (', '.join(sorted(c.name for c in C)) or 'none')))
     return L
+def roll_wheels(S):
+    """A wheel turns as far as it rolls, whatever moves the thing it is on. Pedals go round with the wheel that drives them."""
+    for o in [o for o in bpy.data.objects if 'rolls' in o]:
+        F = sorted({f for s in S if o.name in s.stage.objects for f in range(max(1, s.start - 1), s.stop + 2)})
+        if not F: continue
+        M = [place(o, f) for f in F]; d = 0.; A = [0.]
+        for m, n in zip(M, M[1:]): d += (n.translation - m.translation).dot((m.to_3x3() @ V(0, 0, 1)).normalized().cross(V(0, 0, 1))) / o['rolls']; A.append(d)
+        if max(A) - min(A) < .01: continue
+        q0 = o.matrix_basis.to_quaternion(); o.rotation_mode = 'QUATERNION'; Q = [q0 @ Quaternion((0, 0, 1), a) for a in A]
+        for a, b in zip(Q, Q[1:]):
+            if a.dot(b) < 0: b.negate()
+        write(o, F, {('rotation_quaternion', i): [q[i] for q in Q] for i in range(4)}, keep=True)
 def lay_out():
     """Fix every shot's length, once all shots are known."""
     S = sorted(FILM['shots'], key=lambda s: s.start); FILM['shots'][:] = S
     for a, b in zip(S, S[1:]): a.stop = b.start - 1
     if S: S[-1].stop = FILM['frames']; S[0].start = 1
     for s in S: s.hide = [y for x in s.hide for y in (_named(s, x) if isinstance(x, str) else [x])]
-    people.settle(FILM['frames']); models.settle(S)
+    people.settle(FILM['frames']); models.settle(S); roll_wheels(S)
     for st in {s.stage for s in S}:      # drops and flakes that fall right in front of the lens would be big white stripes
         W = [o for o in st.objects if o.type == 'MESH' and o.name.split('.')[0] in ('rain', 'snow')]; C = np.array([tuple(camera_at(s, f)[0]) for s in S if s.stage == st for f in range(s.start, s.stop + 1, 4)]) if W else None
         for o in W:

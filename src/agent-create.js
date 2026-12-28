@@ -229,7 +229,7 @@ Write "seen" first: one short line for every shot, what a stranger would say hap
     `# Reply
 One JSON object:
 {${ctx.review ? '\n  "seen": [ "hook: he checks both ways, then steps up. Good", "the door: his back hides the handle. Move the camera to his right" ],' : ''}
-  "board": [ { "line": "words of the narration", "shows": "what the camera sees somebody do, and from where", "why": "why this picture and not the plain one" } ],
+  "board": [ { "line": "words of the narration", "shows": "what the camera sees somebody do, and from where", "why": "why this picture and not the plain one", "how": "only for an act that is hard to get right: its moments in order, what touches what, what carries the weight, what moves because of it, and what you leave to a cut" } ],
   "places": [ ... as described above ... ],
   "pictures": [ { "name": "mona-lisa", "find": "Mona Lisa Leonardo da Vinci" } ],
   "emphasis": ["key words for the captions' accent colour"],

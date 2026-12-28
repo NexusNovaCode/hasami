@@ -9,11 +9,11 @@ for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone sc
                    (surfaces, 'mat glow glass water'),
                    (props, 'M wall room door window stairs table desk chair bed cushion shelf cabinet cup bottle book papers document frame clock run_clock telephone microphone console crate barrel radiator fence torch lamp'),
                    (models, 'model piece surface skyphoto actor'),
-                   (outside, 'land hills sea rock gravel tree tufts rain snow dust smoke street building skyline planet rails car roll train ship plane'),
+                   (outside, 'land hills sea rock gravel tree tufts rain snow dust smoke street building skyline planet rails car roll wheel bicycle train ship plane'),
                    (things, 'artwork television papers_block suitcase washing_machine service_van')):
     for _n in _names.split():
         if hasattr(_m, _n): HERE[_n] = getattr(_m, _n)
-DOES = set('play go hold look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
+DOES = set('play go ride hold look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
 NAME = re.compile(r'^[A-Za-z_][\w ]{0,40}$'); FILE = re.compile(r'^[\w-]{1,80}$')
 FETCHED = dict(model=0, piece=0, surface=1, skyphoto=0, actor=0)      # which argument is the name of something in the library
 MOST = 6000      # calls in one film
