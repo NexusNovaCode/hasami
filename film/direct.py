@@ -25,7 +25,7 @@ class NotYet(Wrong): pass      # a name nothing has yet: the step waits until so
 
 class Film:
     def __init__(s, plan, root, media):
-        s.plan, s.root, s.media, s.things, s.n, s.where = plan, root, media, {}, 0, ''; s.bad, s.lost = [], set()
+        s.plan, s.root, s.media, s.things, s.n, s.where = plan, root, media, {}, 0, ''; s.bad, s.lost, s.doing = [], set(), None
 
     # ---- values
     def value(s, v, var):
@@ -67,7 +67,7 @@ class Film:
     def call(s, c, var):
         s.n += 1
         if s.n > MOST: raise Wrong('more than %d things: use "scatter" or fewer' % MOST)
-        what = str(c['call']); who, dot, does = what.partition('.')
+        s.doing = c; what = str(c['call']); who, dot, does = what.partition('.')
         given = list(c.get('args', []))
         if what in ('door', 'window') and given and isinstance(given[0], dict) and 'on' in given[0]: given[0] = {'on': s.middle(given[0]['on'], var)}
         args = [s.value(a, var) for a in given]; kw = {str(k): s.value(a, var) for k, a in (c.get('with') or {}).items()}
@@ -108,7 +108,7 @@ class Film:
     def fault(s, e):
         """Note what is wrong and go on, so one look at the plan finds every mistake. What follows from one is not said twice."""
         if getattr(e, 'name', None) in s.lost and isinstance(e, NotYet): return
-        s.bad.append('at %s: %s' % (s.where, e if isinstance(e, Wrong) else '%s: %s' % (type(e).__name__, str(e)[:300])))
+        s.bad.append('at %s: %s' % (s.where, e if isinstance(e, Wrong) else '%s: %s, in the step %s' % (type(e).__name__, str(e)[:300], json.dumps(s.doing)[:220])))
 
     def step(s, c, var, last=False):
         """One call. False when it names something that is not there yet and may still come."""

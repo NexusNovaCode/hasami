@@ -12,6 +12,7 @@
 - The AI now sees six moments of each shot instead of three, so it can judge movement and not only pictures.
 - People can ride in and on things that move, and there is a bicycle. Wheels turn as far as they roll; before, a car's wheels stood still.
 - A hand, a foot or a head never snaps to a place in the middle of a shot.
+- A place on the ground may be given with two numbers, a shot can leave out a whole car, and when a film plan has a mistake the AI is told exactly which step it is in.
 - Doors stand in their doorways: a door given where its hole in the wall begins is moved to the middle of it.
 - `hasami film look` and `hasami film apply` take a film plan written by hand or by your own agent, and film only the shots that changed.
 - The README says exactly what Hasami fetches from the internet.

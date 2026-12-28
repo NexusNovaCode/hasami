@@ -84,7 +84,7 @@ def finish_nodes(s, quality, full=False):
 def dress_shot(s, on=True):
     """Hide what this shot asked to hide, and put it back afterwards."""
     for h in s.hide:
-        L = list(h.values()) if isinstance(h, dict) else [h]
+        L = parts_of(h)
         for x in L:
             if hasattr(x, 'col'): x.col.hide_render = on
             elif isinstance(x, bpy.types.Collection): x.hide_render = on
@@ -133,11 +133,15 @@ def called(o):
     while q.parent is not None and q.parent.type == 'EMPTY': q = q.parent
     m = getattr(o, 'active_material', None); w = o.matrix_world @ (sum((V(c) for c in o.bound_box), V(0, 0, 0)) / 8) if o.type == 'MESH' else o.matrix_world.translation
     return "'%s'%s (%sat %.1f, %.1f, %.1f)" % (o.name, " of '%s'" % q.name if q is not o else '', m.name.strip() + ', ' if m else '', *w)
+def parts_of(v):
+    """The things in a thing: a car is a dict with a list of wheels in it."""
+    if isinstance(v, (dict, list, tuple)): return [y for x in (v.values() if isinstance(v, dict) else v) for y in parts_of(x)]
+    return [v] if hasattr(v, 'name') or hasattr(v, 'col') else []
 def hidden(s):
     """Names of everything this shot leaves out."""
     out = set()
     for h in s.hide:
-        for x in (list(h.values()) if isinstance(h, dict) else [h]): out |= {o.name for o in (x.all_objects if isinstance(x, bpy.types.Collection) else x.col.objects if hasattr(x, 'col') else [x] + list(getattr(x, 'children_recursive', [])))}
+        for x in parts_of(h): out |= {o.name for o in (x.all_objects if isinstance(x, bpy.types.Collection) else x.col.objects if hasattr(x, 'col') else [x] + list(getattr(x, 'children_recursive', [])))}
     return out
 def misplaced(s, f):
     """People under the floor or with furniture through them, at a frame that ready() has set up. Returns (person, what is wrong, must fix)."""

@@ -248,7 +248,7 @@ def far(color='#0b1420', start=20., depth=80., strength=1.):
 # ------------------------------------------------------------------ movement
 def move(o, keys, ease='smooth', path=None):
     """move(box, {30: (0, 0, 1), 60: (2, 0, 1)}). ease: smooth, line, fall (speeds up), stop (slows down)."""
-    return _anim(o, 'location', {f: tuple(V(v)) for f, v in keys.items()}, ease)
+    return _anim(o, 'location', {f: tuple(V(v)) if len(v) > 2 else (*v, o.location.z) for f, v in keys.items()}, ease)
 def spin(o, keys, axis='z', ease='smooth'):
     """Turn an object to angles in degrees at frames: spin(door, {10: 0, 40: 85}). z is compass turn.
     For a sun or moon it is the compass direction the light comes from, so hours can pass: spin(moon, {1: 250, 90: 290}, ease='line')."""
@@ -264,7 +264,7 @@ def _anim(o, path, keys, ease):
     write(o, fs, {(path, i): [v[i] for v in vals] for i in range(3)}, keep=True); setattr(o, path, vals[0]); return o
 def drop(o, start, to, bounce=.22, spin_by=(0, 0, 0), g=9.81):
     """Let go of something at frame start: it falls to `to`, bounces a little and settles. Returns the landing frame."""
-    m0 = people.where(o, start); a = m0.to_translation(); b = V(to); h = max(.001, a.z - b.z); T = math.sqrt(2 * h / g); n = max(1, round(T * FPS)); K = {}; r0 = list(m0.to_euler('XYZ')); o.rotation_mode = 'XYZ'
+    m0 = people.where(o, start); a = m0.to_translation(); b = V(to if len(to) > 2 else (*to, 0)); h = max(.001, a.z - b.z); T = math.sqrt(2 * h / g); n = max(1, round(T * FPS)); K = {}; r0 = list(m0.to_euler('XYZ')); o.rotation_mode = 'XYZ'
     fs = []; ps = []; t0 = 0; v = 0; hop = h * bounce ** 2
     for i in range(n + 1): u = i / n; fs.append(start + i); ps.append(V(a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z - h * u * u))
     f = start + n; FILM.setdefault('moves', []).append((o, FILM['stage'], start, f)); o['fell'] = start
