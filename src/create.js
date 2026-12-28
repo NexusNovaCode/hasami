@@ -4,9 +4,20 @@ import path from 'node:path';
 import { notesBlock } from './agent.js';
 import { chooseMusic, coldRead, planFilm, planScenes, planScript } from './agent-create.js';
 import { probe } from './ffmpeg.js';
-import { checkFilm, FILM_CREDITS, filmScenes, filmStatus, lookFilm, prepareFilm, renderFilm } from './film.js';
+import {
+  checkFilm,
+  FILM_CREDITS,
+  filmScenes,
+  filmStatus,
+  keepLooks,
+  lookFilm,
+  prepareFilm,
+  renderFilm,
+  unchangedShots,
+} from './film.js';
 import { placeAir, placeSounds } from './foley.js';
 import { musicFor } from './music.js';
+import { addPictures } from './pictures.js';
 import { appendChat, context, deepMerge, eyes, finish, learnTiming } from './pipeline.js';
 import {
   addLesson,
@@ -98,6 +109,17 @@ const films = (ctx) => ctx.style.values.film === true && filmStatus().ready;
 async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds = 4) {
   const format = ctx.style.values.format;
   const duration = lengthOf(narration, format);
+  if (extra.current) {
+    emit({ step: 'film', state: 'working', text: 'Looking at the film as it is now' });
+    await keepLooks(projectDir, extra.current, {
+      words: narration.words,
+      duration,
+      media: ctx.media,
+      format,
+      signal: opts.signal,
+      onWait: () => emit({ step: 'film', state: 'working', text: 'Waiting for another video to finish first' }),
+    });
+  }
   const ask = { ...ctx, ...extra, words: narration.words, duration: narration.duration, format };
   const provider = opts.provider;
   let reply = (await planFilm(ask, { provider, signal: opts.signal })).data;
@@ -106,6 +128,9 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
   let broken = 0; // plans that could not be built are mended first, and do not use up a look at the pictures
   for (let n = 1; n <= rounds; n++) {
     const film = { places: reply.places };
+    // the real things the director asked for by name
+    const real = await realThings(projectDir, reply.pictures, ask.media, emit, opts);
+    if (real.media) ask.media = real.media;
     let errors = checkFilm(film, narration.words, duration).join('\n');
     let seen = null;
     if (!errors) {
@@ -114,7 +139,7 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
         state: 'working',
         text: n + broken === 1 ? 'Building the places and looking at every shot' : 'Looking again',
       });
-      const dir = prepareFilm(projectDir, film, { words: narration.words, duration, media: ctx.media });
+      const dir = prepareFilm(projectDir, film, { words: narration.words, duration, media: ask.media });
       seen = await lookFilm(dir, {
         format,
         signal: opts.signal,
@@ -131,7 +156,9 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
       text: errors ? 'Repairing the plan of the film' : 'The director is looking at the shots',
     });
     const report =
-      seen && !errors ? [...seen.fix.map((x) => `MUST FIX ${x}`), ...seen.look].slice(0, 40).join('\n') : '';
+      seen && !errors
+        ? [...seen.fix.map((x) => `MUST FIX ${x}`), ...real.lost, ...seen.look].slice(0, 40).join('\n')
+        : '';
     const next = (
       await planFilm(
         { ...ask, current: film, errors, review: errors ? '' : report || 'nothing found by measuring' },
@@ -151,6 +178,25 @@ async function directFilm(projectDir, ctx, narration, extra, emit, opts, rounds 
     else break;
   }
   return best ? { film: best.film, reply: best.reply } : null;
+}
+
+/** Fetch what a video names and the project lacks. Returns { media, lost }: the media again if any came in. */
+async function realThings(projectDir, wanted, media, emit, opts) {
+  if (!Array.isArray(wanted) || !wanted.length) return { media: null, lost: [] };
+  const { added, lost } = await addPictures(projectDir, wanted, media, { signal: opts.signal });
+  if (added.length)
+    emit({
+      step: 'film',
+      state: 'done',
+      text: `Real pictures: ${added.map((p) => `${p.title} (${p.licence})`).join('; ')}`,
+    });
+  return {
+    media: added.length ? await loadMedia(projectDir) : null,
+    lost: lost.map(
+      (x) =>
+        `There is no picture of "${x.name}": ${x.why}. Do not show a stand-in for it: keep it out of sight, and ask the person for a file in "asks".`
+    ),
+  };
 }
 
 async function drawAndFinish(
@@ -184,11 +230,30 @@ async function drawAndFinish(
       emit({ step: 'scenes', state: 'working', progress: p });
     }
   };
+  // a change to a film keeps the shots that still look the same
+  const before = film && opts.was?.film && !opts.final ? opts.was : null;
+  const keep = before ? await unchangedShots(projectDir, before.film, film) : [];
+  if (keep.length)
+    emit({
+      step: 'scenes',
+      state: 'working',
+      text: `${keep.length} of ${clean.scenes.length} shots did not change: filming the other ${clean.scenes.length - keep.length}`,
+      progress: 0,
+    });
   if (film)
     await renderFilm(
       prepareFilm(projectDir, film, { words: narration.words, duration, media: ctx.media }),
       path.join(projectDir, 'media', file),
-      { quality: opts.final ? 'standard' : 'fast', format, duration, signal: opts.signal, onProgress, onWait: waiting }
+      {
+        quality: opts.final ? 'standard' : 'fast',
+        format,
+        duration,
+        signal: opts.signal,
+        onProgress,
+        onWait: waiting,
+        keep,
+        from: before && path.join(projectDir, 'media', before.scenes_file),
+      }
     );
   else
     await renderScenes(
@@ -379,6 +444,7 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
   });
   touch(projectDir, { made: 'from-words' });
   const narration = await recordVoice(projectDir, script, emit, ctx.style.values.voice || {}, opts.signal);
+  await realThings(projectDir, s.pictures, ctx.media, emit, opts);
   emit({ step: 'plan', state: 'working', text: `${provider.name} is designing the scenes` });
   const media = await loadMedia(projectDir);
   const shot = films(ctx)
@@ -538,7 +604,7 @@ export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
     },
     { by: provider.id, kind: 'revision', from: version.id, say: p.say || '', notes: notes.map((n) => n.id), lessons },
     emit,
-    opts
+    { ...opts, was: narration.name === version.narration ? version : null }
   );
   // Only the notes this revision read: one left while it ran stays open for the next.
   const read = new Set(notes.map((n) => n.id));

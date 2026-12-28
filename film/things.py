@@ -73,3 +73,14 @@ def suitcase(at, turn=0., color='#4a3222'):
     """A leather case with its handle at `at`, so a hand can carry it."""
     m = mat('case ' + color, 'leather', color, wear=.4); b = M('brass'); X = lambda x, y, z: P(at, turn, x, y, z - .445)
     return whole('suitcase', [box((.58, .19, .40), X(0, 0, 0), m, turn, .028), pipe([X(-.07, 0, .40), X(-.06, 0, .445), X(.06, 0, .445), X(.07, 0, .40)], .009, m)] + [box((.03, .196, .404), X(s * .2, 0, -.001), mat('straps', 'leather', '#2a1a10', wear=.3), turn, .01) for s in (1, -1)] + [box((.045, .012, .03), X(s * .2, -.10, .27), b, turn, .003) for s in (1, -1)], at, turn)
+
+
+def artwork(m, at, high, turn=180., edge=.07, frame=None):
+    """A real picture at its own proportions: a painting, a photograph, a poster. m is the picture, at the middle of its lower edge,
+    against the wall. edge is how wide the frame is, 0 for none. Its back is bare wood, so it can be taken down, turned round and carried."""
+    im = next(n.image for n in m.node_tree.nodes if n.type == 'TEX_IMAGE'); w = high * im.size[0] / max(1, im.size[1]); X = lambda x, y=0., z=0.: P(at, turn, x, y, z); W, H = w + 2 * edge, high + 2 * edge
+    ps = [sheet(w, high, X(0, -.026, edge), m, turn), box((w + edge, .012, high + edge), X(0, -.008, edge / 2), M('planks', '#8a6a45'), turn, 0)]
+    if edge:
+        k = frame or mat('gilt', 'brass', '#a8813a', wear=.35)
+        ps += [box((edge, .045, H), X(q * (W - edge) / 2, -.024), k, turn, .008) for q in (1, -1)] + [box((w, .045, edge), X(0, -.024, q), k, turn, .008) for q in (0, H - edge)]
+    return whole('artwork', ps, at, turn)

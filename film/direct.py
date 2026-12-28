@@ -10,7 +10,7 @@ for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone sc
                    (props, 'M wall room door window stairs table desk chair bed cushion shelf cabinet cup bottle book papers document frame clock run_clock telephone microphone console crate barrel radiator fence torch lamp'),
                    (models, 'model piece surface skyphoto actor'),
                    (outside, 'land hills sea rock gravel tree tufts rain snow dust smoke street building skyline planet rails car roll train ship plane'),
-                   (things, 'television papers_block suitcase washing_machine service_van')):
+                   (things, 'artwork television papers_block suitcase washing_machine service_van')):
     for _n in _names.split():
         if hasattr(_m, _n): HERE[_n] = getattr(_m, _n)
 DOES = set('play look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
@@ -140,7 +140,7 @@ class Film:
         if h.get('aim'):
             a = {'f': min(start + 12, kit.FILM['frames']), **h['aim']}; t = s.value(a.pop('at'), {}); got = kit.aim(t, **{k: s.value(x, {}) for k, x in a.items() if k in ('side', 'up', 'fill', 'lens', 'part', 'shift', 'f', 'wide')}); at, look = got['at'], got['look']; kw.setdefault('lens', got['lens'])
         else: at, look = v('at'), v('look')
-        kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24] or 'shot', start, at, look, hide=hide, **kw)
+        kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24].strip() or 'shot', start, at, look, hide=hide, **kw)
 
     def run(s):
         seen = set()

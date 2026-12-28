@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The real thing in the picture. When a story shows something people know by sight (a painting, a photograph, a map), the real one is on screen, never a stand-in. Add your own file, or Hasami finds a public domain picture through Wikipedia and Wikimedia Commons. In a filmed story it hangs in a frame, is carried or lies on a table, and a clip of yours can play on a screen. Turn the search off with `"pictures": { "find": false }` in `config.json`.
+- A note on a filmed story films only the shots that changed, not the whole film again.
+- The README says exactly what Hasami fetches from the internet.
+
 ## 0.1.1 (2026-12-27)
 
 - Videos made from words are now stories. The new default style, `story`, finds the person, the place and the strangest true fact in your subject, writes it to be told and not reported, and picks the best of eight titles. `explainer` is still there for "how does it work".

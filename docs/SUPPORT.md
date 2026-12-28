@@ -39,6 +39,7 @@ Hasami is early (0.1). This page says, for each platform and tool, how sure we a
 | Blender (filmed stories) | Used on Windows with an NVIDIA card and models already downloaded; fetching new people and models, and other systems, are wired |
 | FreePD catalogue (free music) | Used |
 | Openverse (free sounds, ten searches a day) | Wired |
+| Wikipedia and Wikimedia Commons (free pictures of real things) | Used |
 | A music maker of your own (ACE-Step 1.5) | Wired |
 | The computer's own voice | Used on Windows; wired on macOS and Linux |
 | ElevenLabs, Fish Audio, Google Cloud, OpenAI voices | Wired |

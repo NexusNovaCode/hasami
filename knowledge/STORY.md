@@ -59,6 +59,7 @@ Write eight, then choose. The titles that did best were short (three to ten word
 
 While writing, see the shot: who is where, what do they do, on which word. A line nobody could film ("tensions were rising") becomes one they could ("the second guard puts down his coffee"). Eight to fifteen shots in forty-five seconds, in as few places as the story truly has.
 - Name clothes and things in general words (work clothes, a uniform, a small painting) unless the story turns on the detail. The picture is made from what there is, and a viewer who hears "white" and sees blue stops believing the rest.
+- When the story turns on a thing people know by sight, a painting, a photograph, a map, the real one is on screen the first time it is named, and long enough to recognise. A stand-in tells the viewer the rest may be made up too.
 
 ## The sound of it
 
