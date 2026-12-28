@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
+import { isFootage } from '../src/ffmpeg.js';
 import { checkFilm, cueTime, filmScenes } from '../src/film.js';
 import { ROOT } from '../src/util.js';
 
@@ -11,6 +12,12 @@ const words =
     .map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.3 }));
 const guide = fs.readFileSync(path.join(ROOT, 'knowledge', 'film.md'), 'utf8');
 const example = () => JSON.parse(guide.match(/```json\n([\s\S]*?)```/)[1]);
+
+test('what Hasami made itself is not footage', () => {
+  for (const n of ['scenes-1.mp4', 'graphic-593f85d891.mp4', 'narration-1.wav', 'photo.jpg'])
+    assert.equal(isFootage(n), false, n);
+  for (const n of ['holiday.mp4', 'scenes from home.mov', 'graphic-novel.mp4']) assert.equal(isFootage(n), true, n);
+});
 
 test('the example in the filming guide is a plan Hasami accepts', () => {
   assert.deepEqual(checkFilm(example(), words, 11.5), []);

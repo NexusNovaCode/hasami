@@ -4,7 +4,7 @@ import path from 'node:path';
 import { planFirstCut, planRevision, planStyle } from './agent.js';
 import { check } from './check.js';
 import { getConfig, setConfig } from './config.js';
-import { ffmpeg as ffmpegRun } from './ffmpeg.js';
+import { ffmpeg as ffmpegRun, isFootage } from './ffmpeg.js';
 import { drawGraphics } from './graphics.js';
 import { existingMattes, makeMatte, matteTool } from './matte.js';
 import { addBed } from './music.js';
@@ -378,8 +378,8 @@ export async function context(projectDir, emit, opts = {}) {
 export async function firstCut(projectDir, emit = noop, opts = {}) {
   if (opts.brief !== undefined) touch(projectDir, { brief: opts.brief });
   let ctx = await context(projectDir, emit, opts);
-  // the scenes Hasami drew itself are not footage: a second first cut makes the video from the words again
-  if (!Object.entries(ctx.media).some(([n, m]) => m.kind === 'video' && !/^scenes-\d+\.mp4$/.test(n))) {
+  // what Hasami drew itself is not footage: a second first cut makes the video from the words again
+  if (!Object.keys(ctx.media).some(isFootage)) {
     const { createFromWords } = await import('./create.js');
     return createFromWords(projectDir, emit, opts);
   }
