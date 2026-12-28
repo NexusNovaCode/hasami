@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (2026-12-27)
 
 - The real thing in the picture. When a story shows something people know by sight (a painting, a photograph, a map), the real one is on screen, never a stand-in. Add your own file, or Hasami finds a public domain picture through Wikipedia and Wikimedia Commons. In a filmed story it hangs in a frame, is carried or lies on a table, and a clip of yours can play on a screen. Turn the search off with `"pictures": { "find": false }` in `config.json`.
 - A note on a filmed story films only the shots that changed, not the whole film again.
