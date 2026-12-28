@@ -228,17 +228,26 @@ export function buildRender(edit, ctx) {
     ag.push(`[acat][nar]amix=inputs=2:duration=first:normalize=0:dropout_transition=0[spoken]`);
     a = 'spoken';
   }
+  const spoken = a;
+  // The bed's level is measured, never guessed: tracks differ by 20 dB, and a fixed gain left some of them unheard.
+  // `lv` holds the loudness of the voice and of this piece of the track (see render()).
+  const lv = ctx.levels || {};
+  const known = Number.isFinite(lv.voice) && Number.isFinite(lv.music);
+  const DIP = 3.5; // how much further the bed goes down under a word than in a pause
   if (edit.music) {
     const idx = next++;
     inputs.push('-stream_loop', '-1', '-ss', f(edit.music.in), '-i', abs(edit.music.src));
     const fadeOut = Math.min(1.5, edit.duration / 3);
     ag.push(
       `[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,atrim=0:${f(edit.duration)},asetpts=PTS-STARTPTS,` +
-        `volume=${f(edit.music.gain_db)}dB,afade=t=in:st=0:d=0.4,afade=t=out:st=${f(edit.duration - fadeOut)}:d=${f(fadeOut)}[mus]`
+        `volume=${f(known ? Math.max(-40, Math.min(24, lv.voice - lv.music - edit.music.under + (edit.music.duck ? DIP : 0))) : -8)}dB,${hush(edit.music.hush)}afade=t=in:st=0:d=0.4,afade=t=out:st=${f(edit.duration - fadeOut)}:d=${f(fadeOut)}[mus]`
     );
     if (edit.music.duck) {
       ag.push(`[${a}]asplit=2[voice][key]`);
-      ag.push(`[mus][key]sidechaincompress=threshold=0.02:ratio=6:attack=15:release=350[musd]`);
+      // the key is brought to one level first, so a quiet voice moves the bed as much as a loud one
+      ag.push(
+        `[key]volume=${f(known ? -18 - lv.voice : 0)}dB[keyed];[mus][keyed]sidechaincompress=threshold=0.045:ratio=1.6:attack=20:release=420:knee=4[musd]`
+      );
       a = 'voice';
       mix.push('musd');
     } else mix.push('mus');
@@ -263,6 +272,7 @@ export function buildRender(edit, ctx) {
     graph: graph.join(';\n'),
     audioGraph: ag.join(';\n'),
     audioLabel: a,
+    spoken,
     captions,
     words,
     width: W,
@@ -274,10 +284,50 @@ export function buildRender(edit, ctx) {
   };
 }
 
+/** The bed holding its breath: down to almost nothing inside [from, to], and back at full level the moment it ends. */
+function hush(span) {
+  if (!span) return '';
+  const [a, b] = span;
+  const down = `clip((t-${f(a)})/0.18,0,1)`,
+    back = `clip((t-${f(b - 0.02)})/0.02,0,1)`;
+  return `volume='1-0.92*${down}*(1-${back})':eval=frame,`;
+}
+
+/** The loudness of the voice and of the part of the track that plays under it, or null when either is silent. */
+export async function measureBed(edit, ctx, opts = {}) {
+  const loudness = async (args) => {
+    const pass = await ffmpeg([...args, '-t', f(edit.duration), '-f', 'null', '-'], {
+      cwd: ctx.outDir,
+      signal: opts.signal,
+    });
+    return Number(JSON.parse(pass.err.slice(pass.err.lastIndexOf('{'), pass.err.lastIndexOf('}') + 1)).input_i);
+  };
+  const JSON_OUT = 'loudnorm=print_format=json';
+  try {
+    const plain = buildRender({ ...edit, music: null, sfx: [] }, ctx);
+    fs.writeFileSync(
+      path.join(ctx.outDir, 'graph-voice.txt'),
+      `${plain.audioGraph};\n[${plain.audioLabel}]${JSON_OUT}[aout]`
+    );
+    const ver = await ffmpegVersion();
+    const script = ver.major >= 7 ? '-/filter_complex' : '-filter_complex_script';
+    const track = path.resolve(ctx.projectDir, ctx.sources[edit.music.src].rel);
+    const [voice, music] = await Promise.all([
+      loudness([...plain.inputs, script, 'graph-voice.txt', '-map', '[aout]']),
+      loudness(['-stream_loop', '-1', '-ss', f(edit.music.in), '-i', track, '-vn', '-af', JSON_OUT]),
+    ]);
+    return voice > -60 && music > -70 ? { voice, music } : null;
+  } catch (err) {
+    if (opts.signal?.aborted) throw err;
+    return null;
+  }
+}
+
 /** Render a plan. Returns { file, captions }. */
 export async function render(edit, ctx, opts = {}) {
   ensureDir(ctx.outDir);
-  const built = buildRender(edit, ctx);
+  const levels = edit.music ? await measureBed(edit, ctx, opts) : null;
+  const built = buildRender(edit, { ...ctx, levels });
   const ver = await ffmpegVersion();
   if ((built.assName || built.backdropName) && !ver.ass)
     throw new Error('This ffmpeg build has no subtitle support (libass). Install a full build, or turn captions off.');
@@ -300,7 +350,9 @@ export async function render(edit, ctx, opts = {}) {
   };
   try {
     const ceiling = (10 ** ((au.true_peak - 0.5) / 20)).toFixed(4);
-    const chain = (g) => `volume=${f(g)}dB,alimiter=limit=${ceiling}:attack=5:release=80:level=false`;
+    // limited at four times the rate, so a peak that falls between two samples is caught too
+    const chain = (g) =>
+      `volume=${f(g)}dB,aresample=192000,alimiter=limit=${ceiling}:attack=5:release=80:level=false,aresample=48000`;
     const raw = await measure('');
     if (Number.isFinite(raw) && raw > -70) {
       let gain = Math.max(-30, Math.min(30, au.target_lufs - raw));

@@ -15,7 +15,9 @@ Some platforms and tools are wired but not yet proven: see `docs/SUPPORT.md` in 
 
 You could edit video without Hasami. What it adds is knowledge: what makes people watch (`knowledge/`), what each platform shows, rewards and forbids (`knowledge/PLATFORMS.md`, dated: re-check the pages it lists before relying on a rule that matters, platforms change), what must change from one video to the next so a channel never looks templated (`knowledge/AUTHENTIC.md`), which tool fits which job (`hasami tools`), and a starting taste in its styles. The starting taste is a base, not the goal: the user's references, notes and past edits replace it, and the style keeps growing with them.
 
-No music given and the video needs some: you may find a licence-clear track that fits the mood and tempo yourself (`docs/SOURCES.md` lists libraries), save it as `music.mp3` and tell the user where it came from and its licence. Use a different track from their recent videos.
+No footage at all: `hasami new "<name>" --brief "<the story, or just a subject>"` then `hasami cut` finds the story, titles it, writes, voices, scores and films it. Give it the facts you checked. If Blender is installed, offer `hasami film setup` first: stories are then acted out by people in real places. Read `knowledge/STORY.md` before you write or judge one.
+
+No music given for footage and the video needs some: `hasami music find "<mood>"` finds a public domain track, or find a licence-clear one yourself (`docs/SOURCES.md` lists libraries), save it as `music.mp3` and tell the user where it came from and its licence. Use a different track from their recent videos.
 
 If you do not know what the user would like, ask for a reference rather than guessing: a creator, a link, a file, or two or three of their own past edits (from CapCut or anything else) to match how they already work.
 
@@ -34,7 +36,7 @@ hasami frames                      # prints the path of a contact sheet: look at
 hasami render --final              # full quality, once they approve
 ```
 
-`hasami styles` lists the starter styles (for footage: `talking-head-short`, `punchy-short`, `wide-talk`, `clean-cut`, `documentary`; from words alone: `explainer`, `paper-explainer`, `low-poly-explainer`) and the user's own.
+`hasami styles` lists the starter styles (for footage: `talking-head-short`, `punchy-short`, `wide-talk`, `clean-cut`, `documentary`; from words alone: `story`, the default, then `explainer`, `paper-explainer`, `low-poly-explainer`) and the user's own.
 
 ## Before you plan
 

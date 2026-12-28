@@ -1,0 +1,71 @@
+{
+  "name": "story",
+  "title": "Story (no footage needed)",
+  "summary": "A true story, narrated and acted out: real places, people, music and sound. Filmed in Blender when it is set up, otherwise drawn in the built-in 3D room. No camera.",
+  "feeling": "wait, what happened next?",
+  "format": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30
+  },
+  "pace": {
+    "max_still": 4,
+    "target_seconds": [
+      35,
+      55
+    ],
+    "words_per_minute": 160
+  },
+  "captions": {
+    "enabled": true,
+    "max_words": 4,
+    "size": 0.038,
+    "y": 0.735,
+    "color": "#FFFFFF",
+    "accent": "#f2b84b",
+    "outline": "#000000",
+    "pop": true
+  },
+  "scenes": {
+    "theme": {
+      "bg": "#16171b",
+      "bg2": "#22242a",
+      "fg": "#f4f1ea",
+      "muted": "#a7a59f",
+      "accent": "#f2b84b",
+      "accent2": "#6fa8c9",
+      "hot": "#e0662f",
+      "cold": "#6fa8c9"
+    }
+  },
+  "music": {
+    "under": 10,
+    "duck": true,
+    "reveal_gap": 0.5,
+    "score": {
+      "bpm": 72,
+      "mood": "tense"
+    },
+    "bed": {
+      "moods": [
+        "tense",
+        "story",
+        "mystery"
+      ]
+    }
+  },
+  "audio": {
+    "target_lufs": -14,
+    "true_peak": -1.5
+  },
+  "voice": {
+    "speed": 1.0
+  },
+  "sfx": {
+    "density": 4,
+    "cuts": "none",
+    "reveals": true
+  },
+  "starting_values": "Starting points for a short narrated story: pace, captions, music level, few effects. Your references, your notes and LESSONS.md replace them.",
+  "film": true
+}

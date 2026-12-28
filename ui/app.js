@@ -1142,7 +1142,7 @@ function renderHome() {
 
   const words = () => !draft.files.some(isVideo);
   const chosen = () =>
-    draft.style || (words() ? 'explainer' : a.styles.find((x) => x.origin === 'yours')?.id || 'talking-head-short');
+    draft.style || (words() ? 'story' : a.styles.find((x) => x.origin === 'yours')?.id || 'talking-head-short');
   const ta = h('textarea', {
     class: 'ask',
     rows: 2,
@@ -2077,7 +2077,7 @@ function paintPlayer() {
           {},
           hasVideo
             ? 'The editor listens to your footage, plans the cut in your style, renders a draft and checks it.'
-            : 'No footage here, so the editor writes a script, records a voice and draws the scenes. Add footage in Media if you have some.'
+            : 'No footage here, so the editor finds the story in it, writes it, records a voice, picks the music and makes the pictures. Add footage in Media if you have some.'
         ),
         hasVideo ? null : brief,
         h(
@@ -2172,6 +2172,9 @@ const RIG_TRACK = {
   hear: 'audio',
   voice: 'audio',
   scenes: 'video',
+  film: 'video',
+  sound: 'audio',
+  music: 'audio',
   render: 'all',
   check: 'all',
   style: 'text',
@@ -2184,6 +2187,9 @@ const RIG_SAYS = {
   hear: 'Listening to the footage',
   voice: 'Recording the voice',
   scenes: 'Drawing the scenes',
+  film: 'Filming the story',
+  sound: 'Finding the sounds',
+  music: 'Choosing the music',
   render: 'Rendering',
   check: 'Checking the cut',
   style: 'Writing your style',
@@ -2451,8 +2457,8 @@ function paintTimeline() {
               'clip' + (i % 2 ? ' zoom' : ''),
               s.at,
               s.dur,
-              s.type,
-              `${s.type}: ${s.text || s.title || s.label || ''}`
+              s.name || s.type,
+              `${s.type}: ${s.text || s.title || s.label || s.name || ''}`
             )
           )
         )
@@ -3313,7 +3319,10 @@ function paintMedia(box) {
     upload([...e.dataTransfer.files]);
   });
   // Everything in the project, sorted by what it is for.
-  const made = (n) => /^(scenes-\d+\.mp4|narration-\d+\.wav|sfx-[\w-]+\.wav)$/.test(n);
+  const made = (n) =>
+    /^(scenes-\d+\.mp4|narration-\d+\.wav|score-\d+\.wav|sfx-[\w-]+\.wav|music-made\.wav|music-[\w-]+-[0-9a-f]{6}\.mp3)$/.test(
+      n
+    );
   const groups = [
     ['Raw footage', []],
     ['Pictures and logo', []],

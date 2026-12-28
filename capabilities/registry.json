@@ -211,8 +211,8 @@
       "id": "blender",
       "group": "Pictures",
       "name": "Blender",
-      "gives": "Rendered 3D: product shots, exploded views, lit scenes.",
-      "wired": false,
+      "gives": "Stories filmed with real people and places, and rendered 3D shots.",
+      "wired": true,
       "detect": {
         "bin": [
           "blender"
@@ -223,12 +223,12 @@
           "/Applications/Blender.app"
         ]
       },
-      "tip": "Install from blender.org. Your AI runs it without opening it (blender -b --python script.py), renders a short clip for the project, or makes a 3D object (.glb) that scenes can show: hasami models add <file.glb>.",
+      "tip": "Install from blender.org (5.0 or newer), then run: hasami film setup. Stories made from words are then acted out and filmed. Your AI can also run it for one hero shot (blender -b --python script.py) or make a 3D object (.glb) that scenes can show: hasami models add <file.glb>.",
       "url": "https://blender.org",
-      "when": "A hero object that must look real (a product, an organ, a machine): model it once and render a short lit shot headless. Slow to render; worth it for the one shot that sells the video.",
+      "when": "A true story with people and places. Slow to render, 15 to 30 minutes for a short.",
       "licence": "GPL (your renders are yours)",
       "commercial": true,
-      "tested": "used by the authors outside Hasami"
+      "tested": "used on Windows with an NVIDIA card"
     },
     {
       "id": "higgsfield",
@@ -439,12 +439,12 @@
       "id": "music",
       "group": "Sound",
       "name": "Music",
-      "gives": "A bed under the voice, ducked automatically.",
+      "gives": "Music for every video made from words: found for its story, about 10 dB under the voice, a strong beat on the turn.",
       "wired": true,
       "detect": {
         "always": true
       },
-      "tip": "Add a file named music.mp3 to the project. Hasami does not make music; any library or AI music tool your AI can reach works."
+      "tip": "Nothing to do: Hasami picks a public domain track that fits from a catalogue of about 200 and falls back to four that ship with it. A file named music.mp3 in the project always wins. A music maker of your own can be plugged in: docs/SOUNDS.md."
     }
   ]
 }

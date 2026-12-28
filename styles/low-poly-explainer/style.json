@@ -44,12 +44,10 @@
     }
   },
   "music": {
-    "gain_db": -22,
     "duck": true,
     "reveal_gap": 0.5,
     "score": {
-      "bpm": 96,
-      "gain_db": -20
+      "bpm": 96
     }
   },
   "audio": {

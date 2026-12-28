@@ -36,11 +36,9 @@
     "pop": false
   },
   "music": {
-    "gain_db": -16,
     "duck": true,
     "score": {
-      "bpm": 72,
-      "gain_db": -18
+      "bpm": 72
     },
     "bed": {
       "moods": [

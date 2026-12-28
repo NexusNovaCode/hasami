@@ -9,6 +9,6 @@
   "zoom": { "punch": 1.15 },
   "captions": { "enabled": true, "max_words": 8, "max_seconds": 4, "size": 0.045, "y": 0.9, "color": "#FFFFFF", "accent": "#8FD3FF", "outline": "#000000", "pop": false },
   "titles": { "size": 0.07, "y": 0.1 },
-  "music": { "gain_db": -24, "duck": true },
+  "music": { "duck": true },
   "audio": { "target_lufs": -14, "true_peak": -1.5 }
 }

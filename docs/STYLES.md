@@ -58,7 +58,7 @@ Each reference is used one of two ways, and the editor asks which when it is not
   "zoom": { "punch": 1.15 },
   "captions": { "enabled": true, "max_words": 4, "size": 0.05, "y": 0.7, "font": "", "color": "#FFFFFF", "accent": "#FFD84D", "outline": "#000000", "uppercase": false, "pop": true },
   "titles": { "size": 0.062, "y": 0.15, "color": "#FFFFFF" },
-  "music": { "gain_db": -20, "duck": true },
+  "music": { "under": 10, "duck": true },
   "audio": { "target_lufs": -14, "true_peak": -1.5 }
 }
 ```

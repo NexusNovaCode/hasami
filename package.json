@@ -1,6 +1,6 @@
 {
   "name": "hasami",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Edit video by leaving notes. An open-source editing engine that learns your taste: give it footage and a reference, review the cut, type or say what to change.",
   "type": "module",
   "license": "MIT",
@@ -26,6 +26,7 @@
     "assets",
     "scripts",
     "scenes",
+    "film",
     "capabilities",
     "styles",
     "music",

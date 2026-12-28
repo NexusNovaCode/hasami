@@ -59,7 +59,7 @@ Times are seconds. "in" and "out" are times in the source file. "at" and "dur" a
   "background": { "blur": 0.5 },
   "titles": [ { "text": "Five words or fewer", "at": 0.2, "dur": 2.0, "pos": "top" } ],
   "captions": { "enabled": true, "emphasis": ["notes", "hours"], "replace": { "misheard": "correct" } },
-  "music": { "src": "music.mp3", "gain_db": -20, "duck": true },
+  "music": { "src": "music.mp3", "under": 10, "duck": true },
   "sfx": [ { "src": "whoosh.wav", "at": 4.2, "gain_db": -10 } ]
 }
 ```

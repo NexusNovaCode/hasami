@@ -1,0 +1,87 @@
+# Filming a story
+
+The narration is acted out: real places, people who do what the line says, a camera that moves for a reason. You write a plan as JSON; Hasami builds it in Blender and films it. You never write code.
+
+## Directing
+
+1. **Write each line as a moment a camera could film**: who is where, what do they do, on which word. "Crowds came to see the empty wall" is people standing before four hooks, never a chart.
+2. **8 to 15 shots of 2 seconds or more**, in as few places as the story has. A place comes back when the story does: name it again and only add its new shots.
+3. **Everything lands on its word**: `{"when": "the handle"}`. Two cues closer than 2 seconds are one shot.
+4. **The end returns to the opening place with one thing changed.**
+5. **The subject sits in the middle two thirds**, never at an edge, and nothing important in the bottom quarter: captions go there. In a vertical picture a person is best at `lens` 40 to 65; two people stand close together.
+6. **One strong colour belongs to the story's object**; everything round it is quieter.
+7. **Light comes from something in the place** (a window, a lamp), with a bright side and a dark side. Put one large `soft` near the window side, a weaker one opposite, and a warm small one behind people so they leave the background. A place without lights is black.
+8. **Shot sizes change**: wide to place us, medium for the act, close on the hand or the thing for the turn. Two shots of one thing differ by a size or by 30 degrees. The camera moves a little in every shot (`to` a step or less from `at`).
+9. **People do something.** Walk in, crouch, look at the thing, turn to each other. A person only standing looks like a dummy: give them `look`, and a movement that fits. Nobody resembles a real person, whoever the story is about. Cast by the story's time and place; where it does not say, mix the cast as a real street is.
+10. **Every number or word on a sign is true and in the script.** Better: none.
+
+## The world
+
+Metres. Up is z. From above, north is +y and east is +x. `turn` and `face` are compass degrees: 0 north, 90 east, 180 south, 270 west. Things that stand take the middle of their underside as `at`. A room open to the south (`"open_to": "S"`) is filmed from the south, camera at a negative y looking north, and people who face the camera face 180. Thirty frames a second. A person is about 1.75 high, eyes at 1.62; a camera at eye height is z 1.5.
+
+## The plan
+
+```json
+{ "places": [
+  { "place": "gallery", "mood": "mid", "grade": ["muted", 0.5], "air": "large museum hall ambience",
+    "make": [
+      { "call": "room", "as": "rm", "args": [[7, 6, 4.2]], "with": { "walls": {"call": "M", "args": ["paint", "#6b2f2a"]}, "floor": {"call": "M", "args": ["parquet"]}, "open_to": "S", "cornice": true } },
+      { "call": "frame", "as": "small", "args": [{"on": ["rm", "N", 3.5, 1.3, -0.01]}, 0.6, 0.8, 180] },
+      { "call": "actor", "as": "thief", "args": ["wood_male_01", 1.6, [0.3, 1.4], 0] },
+      { "call": "thief.play", "args": ["m_idle_look_around_01", 1] },
+      { "call": "thief.look", "args": [[0, 2.9, 1.6], {"when": "one small painting"}] },
+      { "call": "appear", "args": [{"ref": "small"}, 1, {"when": "lifts it"}] },
+      { "call": "soft", "args": [[-2.6, -1.5, 3.4], [0, 1.5, 1.4], 1.6, "#ffe6c4", 160] },
+      { "call": "soft", "args": [[2.8, 1, 3.2], [0, 1.5, 1.2], 1, "#a9c0e0", 45] }
+    ],
+    "shots": [
+      { "name": "hook", "on": "start", "at": [0.5, -2.6, 1.6], "look": [0.1, 2, 1.45], "to": [0.4, -1.9, 1.55], "look_to": [0.1, 2, 1.45], "lens": 42, "f": 4 },
+      { "name": "hands", "on": {"when": "lifts it"}, "aim": {"at": {"ref": "thief"}, "part": "bust", "side": 215, "up": 6, "fill": 0.55, "lens": 60}, "f": 2.8 }
+    ],
+    "sounds": [ { "on": {"when": "lifts it"}, "say": "a wooden frame scraping off a metal hook", "find": "wood scrape", "seconds": 1.2, "level": -12 } ] }
+] }
+```
+
+A shot lasts until the next one starts, whatever place that is in. The first is `"on": "start"`.
+
+**Values.** A number, text, a list, or one of: `{"when": "words the narrator says", "nth": 1, "plus": -0.3}` (a frame; `plus` in seconds), `{"sec": 3.2}`, `{"last": true}`, `{"ref": "name"}` or `{"ref": "name.part"}` (something made earlier with `"as"`; `{"ref": "dave", "part": "eyes"}` is a spot on a person: eyes, head, chest, hand.R), `{"on": ["rm", "N", along, height, -0.01]}` (a point on a room's wall, `along` from its left end as seen from inside), `{"call": ...}` (made on the spot, such as a material), `{"keys": [[frame, value], ...]}` (over time), `{"picture": "file.png"}` (a project picture as a surface). The words in `when` must be exactly what is said, one to three of them, digits as the timing list shows them.
+
+**Many of a thing**: `{"each": ["x", "t"], "in": [[-1, 170], [0, 185], [1, 178]], "do": [ {"call": "chair", "args": [[{"var": "x"}, 1, 0], {"var": "t"}]} ]}`. **A group to hide**: `{"group": "truck", "do": [...]}`, then `"hide": ["truck"]` in a shot. `hide` also takes names given with `"as"`.
+
+## What can be called
+
+`name(settings=their default)`. Required ones come first, in `args`; the rest go in `with`.
+
+**Places.** room(size, walls, floor, ceiling, doors=[[wall, along, w, h]], windows=[[wall, along, sill, w, h]], skirting, cornice, open_to) · wall(a, b, height=2.8, m, thick, holes) · door(at, turn, w=.86, h=2.04, kind=panel|plain|steel|cell|glass, m, open=0) parts: leaf · window(at, turn, w, h, panes=[2,3], m, pane) · stairs(at, turn, steps=12) · street(length=60, width=7, at, turn, pavement, wet) · building(at, size=[12,8,12], turn, floors, bays, m, lit=.15, shop) · skyline(distance, turn) · land(size, height, m) · hills(distance, height, color) · sea(size, waves) · rails(a, b) · fence(points, h, kind)
+
+A window or door in a wall needs both: the hole in `room` and `window(...)` or `door(...)` at `{"on": [rm, wall, along, sill, -0.09]}` with the turn that faces into the room (north wall 180, west wall 90, east wall 270).
+
+**Furniture and things.** table(at, size=[1.4,.8,.75], turn) · desk(at, turn, size) · chair(at, turn, kind=wood|office|metal|arm) · bed(at, turn) · shelf(at, turn, size, levels, fill=books|boxes|files|bottles) · cabinet(at, turn) · cushion(size, at, m, turn) · cup(at) · bottle(at) · book(at, turn, size, color) · papers(at, n) · papers_block(at, size, high) · document(at, [lines], turn, size, flat, title) · frame(at, w, h, turn, inside, m) · clock(at, turn, time) · run_clock(clock, keys) · telephone(at, turn) · microphone(at, turn, kind) · console(at, turn, w, h, screens) · crate(at, size, turn) · barrel(at) · radiator(at, turn) · suitcase(at, turn, color) (at is its handle) · television(at, turn, screen, w) · washing_machine(at, turn) · torch(at, turn) · car(at, turn, kind=1930|1950|1970|modern|van|truck, color, lights) · service_van(at, turn, color) · train(at, turn, kind) · ship(at, turn, length, kind) · plane(at, turn, kind) · planet(at, r, kind)
+
+**From the libraries** (names below, exactly): model(name, at, turn=180, high, long) · surface(name, look, size, color) (a photographed material, `size` metres across, for walls and floors) · skyphoto(look, power, turn, seen)
+
+**Shapes**, for what nothing else gives: box(size, at, m, turn, bevel) · rod(a, b, r, m) · ball(at, r, m) · lathe([[radius, height], ...], at, m) · pipe(points, r, m) · sheet(w, h, at, m, turn, flat) · slab(outline, thick, at, m) · words(text, at, size, m, turn) · clone(thing, at, turn) · scatter([things], n, [x0, y0, x1, y1]) · attach(child, parent) · drape(w, d, at, m, over=[things])
+
+**Materials.** M(kind, color): plaster, paint, wood, planks, parquet, carpet, cloth, leather, paper, porcelain, plastic, chrome, iron, brass, concrete, brick, tile, glass, rock, corrugated · mat(name, kind, color, wear, dirt, rough) · glow(name, color, power)
+
+**Light and air.** sun(turn, height, color, power=3, soft) comes from that compass direction · soft(at, look, size, color, power) 20 to 160 indoors · spot(at, look, angle, color, power) · bulb(at, color, power) · lamp(kind=pendant|desk|floor|bulb|tube|wall|street|lantern|candle, at, turn) · sky(kind=black|night|dusk|dawn|day|overcast|storm, power) · haze(density) (slow: only where a beam matters) · far(color, start, depth) · rain(area) · snow(area) · dust(area) · smoke(at, height). `mood`: night, dark, dim, mid, bright. `grade`: muted, warm, cold or none, with an amount.
+
+**Things that happen.** move(thing, keys of places, ease=smooth|line|fall|stop) · spin(thing, keys of degrees, axis) · grow(thing, keys) · drop(thing, frame, to) · fade(light, keys) · flash(glow material, keys) · appear(thing or [things], frame, gone frame) · roll(car, keys of places). `move`, `spin` and `appear` on a dict of parts take `.all`: `{"ref": "van.all"}`.
+
+**People.** actor(name, height, [x, y], face). Then, on their name:
+- What a person wears is fixed: read their description and pick the one nearest to what the narrator says.
+- `play(movement, start, at, face, skip, speed)` a movement from a frame; it goes on until the next. Walks cover their own ground: about 1.2 m a second, straight ahead. `at` and `face` put them somewhere at that frame.
+- `look(point or {"ref": "other", "part": "eyes"}, start, stop)` the head turns there
+- `touch("R", point, start, stop)` a palm on a spot within reach (0.6 m of the shoulder)
+- `carry("R", thing, start, stop, at, turn, hang)` a thing goes with a hand
+- `grip("R", "open|relaxed|hold|grip|fist|point|pinch", start)` · `bend("back", start, stop, over, forward, left, round)` · `eyes_shut(start, stop)` · `lie([x, y], head, on, start)`
+
+A sitting movement needs a chair under it: put the person at the seat's middle, facing as the chair does. `m_` movements are for men, `f_` for women.
+
+## Shots
+
+`at`, `look` (where the camera stands and what it looks at), `to`, `look_to` (where they end), `lens` (24 wide, 40 to 50 natural, 85 close), `f` (2 blurs the background, 8 almost nothing), `focus` (a point or a person), `hide`, `roll`, `via`. Or `aim`: `{"at": thing or person, "part": "full|waist|bust|face|hands", "side": compass side the camera stands on, "up": degrees, "fill": 0.1 to 0.9 of the height}` instead of `at` and `look`.
+
+## Sounds
+
+`air` on each place is its background: two to four words. `sounds` are the real sounds of what is seen: `on`, `say` (the sound with its shape), `find` (two plain words to search a free library with), `seconds`, `level` in dB against the voice (-10 to -16 for a hit in a pause, -22 to -26 under words). Three to six in the whole film.

@@ -28,7 +28,7 @@ export const DEFAULT_STYLE = {
     pop: true,
   },
   titles: { font: '', size: 0.062, y: 0.15, color: '#FFFFFF', outline: '#000000' },
-  music: { gain_db: -20, duck: true },
+  music: { under: 10, duck: true },
   audio: { target_lufs: -14, true_peak: -1.5 },
 };
 
@@ -225,10 +225,14 @@ export function validateEdit(input, sources, style = DEFAULT_STYLE) {
       edit.sources[input.music.src] = edit.sources[input.music.src] || src.rel;
       edit.music = {
         src: input.music.src,
-        gain_db: clamp(num(input.music.gain_db, style.music.gain_db), -40, 0),
+        // how far under the voice it sits, in dB, measured when the video is made (render.js)
+        under: clamp(num(input.music.under, num(style.music.under, 10)), 3, 30),
         duck: input.music.duck ?? style.music.duck,
         in: Math.max(0, num(input.music.in, 0)),
       };
+      // [from, to]: the music holds its breath there, up to two seconds, and lands again at `to`
+      const [a, b] = Array.isArray(input.music.hush) ? input.music.hush.map(Number) : [];
+      if (a >= 0 && b - a >= 0.25 && b - a <= 2.5 && b < total) edit.music.hush = [round(a), round(b)];
     }
   }
   // A narration track: the voice of a video made from words. It plays over the clips from the start.
