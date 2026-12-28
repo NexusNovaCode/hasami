@@ -21,7 +21,7 @@ footage + a reference + a sentence  →  a cut  →  your notes  →  the next c
 - **Your taste, in files you own.** A style is a folder of plain text: `STYLE.md`, `style.json`, `LESSONS.md`. Read it, edit it, share it, put it in git.
 - **It starts above zero.** Hasami ships the craft rules for what makes a cut hold attention (the hook, the story, pace, captions, sound) and checks every version against them. You add taste on top.
 - **Use the AI you already pay for.** Claude Code, Codex CLI, Antigravity, OpenCode, a local model with Ollama, or an API key. Hasami finds what is installed.
-- **Local.** Your footage stays on your computer. The AI you chose gets text and still frames, never your video or audio files (with Ollama, nothing leaves at all). Free music and sounds are fetched from public libraries when a video needs them; you can turn that off. No account, no telemetry.
+- **Local.** Your footage stays on your computer. The AI you chose gets text and still frames, never your video or audio files (with Ollama, nothing leaves at all). Free music, sounds and pictures are fetched from public libraries when a video needs them; you can turn that off. No account, no telemetry.
 - **Free and open source.** MIT.
 
 ## Why Hasami
@@ -47,7 +47,7 @@ Use it the way you like: chat with your agent (the skill), the app in a browser 
 
 - **What it is:** a Node CLI, a local web app and an agent skill. MIT. Zero runtime dependencies (`package.json` has none). Needs Node 22+ and ffmpeg.
 - **What it touches:** its own clone, and `~/Hasami` (projects, styles, settings). Keys you give it are stored in `~/Hasami/secrets.json` (owner-only permissions on macOS and Linux) and are never printed or logged.
-- **Network:** none by default. It calls only the AI provider the user connects and the optional tools they install. No account, no telemetry. The app listens on 127.0.0.1 only and refuses other hosts and origins.
+- **Network:** it calls the AI provider the user connects and the optional tools they install. A video made from words also looks for free music (Internet Archive), sounds (Openverse) and pictures of real things (Wikipedia and Wikimedia Commons), sending a few search words and nothing else. Each can be turned off in `config.json`: `"music"`, `"sound"` or `"pictures"` with `{ "find": false }`. No account, no telemetry. The app listens on 127.0.0.1 only and refuses other hosts and origins.
 - **The plugin and skill** have no hooks, no MCP server, no pre-approved tools and no `bin/` scripts.
 - **A safe trial** that writes only inside the clone and your system temp folder:
 

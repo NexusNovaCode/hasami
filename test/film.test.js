@@ -33,6 +33,14 @@ test('a plan with cues nobody says, or shots too short, is sent back with the re
   assert.deepEqual(checkFilm({}, words, 11.5), ['There is no "places" list.']);
 });
 
+test('a film plan of your own needs a filmed story to change', async () => {
+  const { applyFilm } = await import('../src/create.js');
+  const os = await import('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hasami-film-'));
+  await assert.rejects(applyFilm(dir, example(), { look: true }));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('shots, sounds and the air of a place land where they belong', () => {
   const p = example();
   p.places.push({

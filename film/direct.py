@@ -10,10 +10,10 @@ for _m, _names in ((kit, 'box rod ball lathe slab pipe loft sheet words clone sc
                    (props, 'M wall room door window stairs table desk chair bed cushion shelf cabinet cup bottle book papers document frame clock run_clock telephone microphone console crate barrel radiator fence torch lamp'),
                    (models, 'model piece surface skyphoto actor'),
                    (outside, 'land hills sea rock gravel tree tufts rain snow dust smoke street building skyline planet rails car roll train ship plane'),
-                   (things, 'television papers_block suitcase washing_machine service_van')):
+                   (things, 'artwork television papers_block suitcase washing_machine service_van')):
     for _n in _names.split():
         if hasattr(_m, _n): HERE[_n] = getattr(_m, _n)
-DOES = set('play look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
+DOES = set('play go hold look touch grip carry bend feel eyes_shut lie shift tip wear shine stand_on no_badges bare_belt'.split())
 NAME = re.compile(r'^[A-Za-z_][\w ]{0,40}$'); FILE = re.compile(r'^[\w-]{1,80}$')
 FETCHED = dict(model=0, piece=0, surface=1, skyphoto=0, actor=0)      # which argument is the name of something in the library
 MOST = 6000      # calls in one film
@@ -68,7 +68,9 @@ class Film:
         s.n += 1
         if s.n > MOST: raise Wrong('more than %d things: use "scatter" or fewer' % MOST)
         what = str(c['call']); who, dot, does = what.partition('.')
-        args = [s.value(a, var) for a in c.get('args', [])]; kw = {str(k): s.value(a, var) for k, a in (c.get('with') or {}).items()}
+        given = list(c.get('args', []))
+        if what in ('door', 'window') and given and isinstance(given[0], dict) and 'on' in given[0]: given[0] = {'on': s.middle(given[0]['on'], var)}
+        args = [s.value(a, var) for a in given]; kw = {str(k): s.value(a, var) for k, a in (c.get('with') or {}).items()}
         for bad in ('font', 'pin', 'where', 'comb', 'shape', 'top'): kw.pop(bad, None)      # a file or a function in the kit
         if what in FETCHED and len(args) > FETCHED[what] and not FILE.match(str(args[FETCHED[what]])): raise Wrong('"%s" is not a library name' % args[FETCHED[what]])
         s.where = what
@@ -76,7 +78,8 @@ class Film:
             if does not in DOES: raise Wrong('people cannot "%s". They can: %s' % (does, ', '.join(sorted(DOES))))
             p = s.get(who)
             if not isinstance(p, models.Actor): raise Wrong('"%s" is not a person' % who)
-            if does in ('play', 'feel') and (not args or not FILE.match(str(args[0]))): raise Wrong('"%s" is not a movement' % (args[:1],))
+            if does in ('play', 'feel', 'go') and (not args or not FILE.match(str(args[0]))): raise Wrong('"%s" is not a movement' % (args[:1],))
+            if does == 'go' and kw.get('then') and not FILE.match(str(kw['then'])): raise Wrong('"%s" is not a movement' % kw['then'])
             got = getattr(p, does)(*args, **kw)
         else:
             if what not in HERE: raise Wrong('there is no "%s"' % what)
@@ -85,6 +88,13 @@ class Film:
             if not NAME.match(str(c['as'])): raise Wrong('"%s" cannot be a name' % c['as'])
             s.things[str(c['as'])] = got
         return got
+
+    def middle(s, on, var):
+        """A hole is measured from its edge, a door from its middle. One given where its hole begins stands in the hole."""
+        w = s.things.get(on[0]); along = s.value(on[2], var) if len(on) > 2 else None
+        for h in (w.get('holes') or {}).get(on[1], []) if isinstance(w, dict) and isinstance(along, (int, float)) else []:
+            if abs(h[0] - along) < .1: return [*on[:2], h[0] + h[2] / 2, *on[3:]]
+        return on
 
     def fault(s, e):
         """Note what is wrong and go on, so one look at the plan finds every mistake. What follows from one is not said twice."""
@@ -140,7 +150,7 @@ class Film:
         if h.get('aim'):
             a = {'f': min(start + 12, kit.FILM['frames']), **h['aim']}; t = s.value(a.pop('at'), {}); got = kit.aim(t, **{k: s.value(x, {}) for k, x in a.items() if k in ('side', 'up', 'fill', 'lens', 'part', 'shift', 'f', 'wide')}); at, look = got['at'], got['look']; kw.setdefault('lens', got['lens'])
         else: at, look = v('at'), v('look')
-        kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24] or 'shot', start, at, look, hide=hide, **kw)
+        kit.shot(re.sub(r'[^\w -]', '', str(h.get('name') or 'shot'))[:24].strip() or 'shot', start, at, look, hide=hide, **kw)
 
     def run(s):
         seen = set()
@@ -153,7 +163,7 @@ class Film:
         if s.bad: raise Wrong('; '.join(dict.fromkeys(s.bad[:12])))
         S = sorted(kit.FILM['shots'], key=lambda x: x.start)
         if not S: raise Wrong('the plan has no shots')
-        kit.FILM['shots'][:] = S
+        kit.FILM['shots'][:] = S; models.cuts(S)
         names = [x.name for x in S]
         for i, x in enumerate(S):
             if names.count(x.name) > 1: x.name = '%s %d' % (x.name[:20], i + 1)
@@ -168,8 +178,9 @@ def needs(plan):
             c, a = v.get('call'), v.get('args') or []
             if isinstance(c, str):
                 does = c.partition('.')[2]
-                kind = dict(model='model', piece='model', surface='surface', skyphoto='sky', actor='person').get(c) or ('movement' if does in ('play', 'feel') else None); i = 1 if c == 'surface' else 0
+                kind = dict(model='model', piece='model', surface='surface', skyphoto='sky', actor='person').get(c) or ('movement' if does in ('play', 'feel', 'go') else None); i = 1 if c == 'surface' else 0
                 if kind and len(a) > i and isinstance(a[i], str): out.add((kind, a[i]))
+                if does == 'go' and isinstance((v.get('with') or {}).get('then'), str): out.add(('movement', v['with']['then']))
             [walk(x) for x in v.values()]
     walk(plan.get('places')); return out
 

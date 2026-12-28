@@ -39,6 +39,7 @@ ${
 
 # Rules for this script
 - Length: aim for the middle of the style's target length at the style's words a minute (pace.words_per_minute, else about 160), unless the request says otherwise. Count the words before you answer.
+- "pictures" lists the real things the story shows that a viewer knows by sight: a painting, a famous photograph, a map, a poster, a document. Hasami finds a public domain picture of each, so the real one is on screen and never a stand-in. Empty when there is none. Never a private person.
 - State only what you are sure is true. If the topic needs facts you cannot verify, say so in "asks" and write around them. Never invent a number, a quote or a source.
 - It will be read by a voice, so write for the ear: short sentences, no brackets, no lists, no headings, numbers written the way they are said.
 - The first sentence is the hook. The last sentence pays it off.
@@ -51,6 +52,7 @@ One JSON object:
   "title": "the best of them: three to ten words, one concrete thing, one thing left open, true",
   "why_title": "why a stranger would stop for it, in one sentence",
   "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "", "signature": "the one visual idea, in a sentence", "music": { "feel": "the music in one sentence: instruments, mood, how it changes", "search": ["three to six plain words for it: tense, heist, piano, dark, hopeful"], "bpm": 90 }, "palette": { "accent": "#rrggbb", "accent2": "#rrggbb", "why": "where the colours come from" } },
+  "pictures": [ { "name": "short-name", "find": "words that find it, as its Wikipedia article is called" } ],
   "script": "the narration as plain text, one sentence per line",
   "say": "two sentences to the person: the angle you chose and why",
   "asks": ["facts to confirm, or anything you need. Empty if nothing."]
@@ -195,8 +197,8 @@ export async function planFilm(ctx, opts = {}) {
     .map((p) => `P${p.n} [${p.s.toFixed(2)}-${p.e.toFixed(2)}] ${p.text}`)
     .join('\n');
   const pictures = Object.entries(ctx.media)
-    .filter(([, m]) => m.kind === 'image')
-    .map(([n]) => `- ${n}`)
+    .filter(([n, m]) => m.kind === 'image' || (m.kind === 'video' && !/^scenes-\d+\.mp4$/.test(n)))
+    .map(([n, m]) => `- ${n} (${m.kind === 'video' ? 'a clip, ' : ''}${m.width}x${m.height})`)
     .join('\n');
   const prompt = [
     '# Task: film a narrated story',
@@ -206,24 +208,27 @@ export async function planFilm(ctx, opts = {}) {
     await libraryText(),
     methodsBlock(['DIRECTING.md']),
     `# Frame\n${ctx.format.width}x${ctx.format.height}. Captions of the narration are burned in low in the picture.`,
-    `# Pictures in the project\n${pictures || '(none)'}`,
+    `# Real pictures and clips in the project\n${pictures || '(none)'}`,
     `# The style\n${styleBlock(ctx.style)}`,
     ctx.brief ? `# The original request\n${ctx.brief}` : '',
     ctx.spine?.signature ? `# The signature idea\n${ctx.spine.signature}` : '',
     ctx.current ? `# Your current plan\n${JSON.stringify(ctx.current)}` : '',
-    ctx.notes ? `# Notes from the person. Handle every one.\n${ctx.notes}` : '',
+    ctx.notes
+      ? `# Notes from the person. Handle every one.\n${ctx.notes}\n\nThis film exists and the person has seen it. Change only what the notes ask for and copy every other call and shot exactly as it is: a shot that does not change is kept, a shot that does is filmed again and costs minutes.`
+      : '',
     ctx.errors ? `# What went wrong when it was built. Fix all of it.\n${ctx.errors}` : '',
     ctx.review
       ? `# You are looking at your own film
 The pictures attached are the first, middle and last moment of every shot, in order, each with its shot's name and frame. The camera report says:
 ${ctx.review}
 
-Look at every shot as a strict director of photography. For each, ask: can I tell in one second who and what this is? Does it show what the line says? Is the subject in frame, big enough, lit, and clear of the captions' band? Is a person sunk in furniture, facing the wrong way, cut off, or doing nothing? Is the place believable, or an empty box? Then return the whole plan with those faults repaired. Reply { "good": true } only when nothing in it would embarrass you.`
+${ctx.notes ? 'Judge only the shots the notes are about, and leave the rest alone. ' : ''}Look at every shot as a strict director of photography. For each, ask: can I tell in one second who and what this is? Does it show what the line says? Is the subject in frame, big enough, lit, and clear of the captions' band? Is a person sunk in furniture, facing the wrong way, cut off, or doing nothing? Is the place believable, or an empty box? Then return the whole plan with those faults repaired. Reply { "good": true } only when nothing in it would embarrass you.`
       : '',
     `# Reply
 One JSON object:
 {
   "places": [ ... as described above ... ],
+  "pictures": [ { "name": "mona-lisa", "find": "Mona Lisa Leonardo da Vinci" } ],
   "emphasis": ["key words for the captions' accent colour"],
   "new_script": null,
   "lessons": [ { "said": "", "rule": "", "check": "" } ],
@@ -232,6 +237,7 @@ One JSON object:
   "asks": []
 }
 Return the whole plan every time, never a part of it.
+"pictures": real things a viewer knows by sight that the film shows and the project does not have yet. Empty if none. Hasami finds a public domain picture of each and you use it by its name.
 "new_script" is null unless a note asks to change what is SAID. Then put the full new narration there and leave "places" empty.
 "lessons" and "style_patch" only for notes about the person's taste in general.`,
   ]

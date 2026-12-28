@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { oneAtATime } from './busy.js';
 import { getConfig } from './config.js';
-import { ffmpeg } from './ffmpeg.js';
+import { ffmpeg, probe, requireFfmpeg } from './ffmpeg.js';
 import { cleanSounds } from './foley.js';
 import { ensureDir, exists, home, IS_WIN, inside, ROOT, readJson, run, which, writeJson } from './util.js';
 
 const KIT = path.join(ROOT, 'film');
 const FPS = 30;
+const FAST = 720; // the short side of a frame filmed at 'fast' (film/render.py)
 
 /** Blender on this computer, or null: the one in the settings, the one on the PATH, or the newest installed one. */
 export function findBlender() {
@@ -135,11 +136,11 @@ export function prepareFilm(projectDir, plan, { words, duration, media }) {
     seconds: duration,
   });
   writeJson(path.join(dir, 'film.json'), { title: '', quality: 'fast' });
-  const files = {};
+  const files = {}; // by file name, and by the plain name the director may use
   for (const [n, m] of Object.entries(media || {}))
-    if (m.kind === 'image') {
+    if (m.kind === 'image' || (m.kind === 'video' && !/^\.|^scenes-\d+\.mp4$/.test(n))) {
       const p = path.join(projectDir, 'media', n);
-      if (inside(path.join(projectDir, 'media'), p)) files[n] = p;
+      if (inside(path.join(projectDir, 'media'), p)) files[n] = files[n.replace(/\.\w+$/, '')] = p;
     }
   writeJson(path.join(dir, 'media.json'), files);
   const text = JSON.stringify(plan);
@@ -201,6 +202,9 @@ export async function lookFilm(dir, opts) {
   const pick = (tag) => lines.filter((l) => l.startsWith(tag)).map((l) => l.slice(tag.length).trim());
   const stop = pick('STOPPED:')[0];
   const pictures = pick('PICTURE').map((l) => l.replace(/ \([^)]*\)$/, '').trim());
+  // which plan the small pictures in work/look are of: compareFilms needs them later
+  if (!stop && pictures.length && !opts.full)
+    fs.copyFileSync(path.join(dir, 'plan.json'), path.join(dir, 'work', 'look', 'plan.json'));
   return {
     error:
       stop ||
@@ -213,16 +217,120 @@ export async function lookFilm(dir, opts) {
   };
 }
 
+const LOOKS = (dir) => path.join(dir, 'work', 'look');
+const looksOf = (folder, plan) =>
+  readJson(path.join(folder, 'plan.json'), null) &&
+  fs.readFileSync(path.join(folder, 'plan.json'), 'utf8') === JSON.stringify(plan);
+
+/**
+ * Before a film is changed: keep the small pictures of how it is now. They are taken again when they are not there,
+ * which costs a minute and saves filming every shot anew.
+ */
+export async function keepLooks(projectDir, plan, { words, duration, media, format, signal, onWait } = {}) {
+  const dir = path.join(projectDir, 'film');
+  const to = `${LOOKS(dir)}-before`;
+  fs.rmSync(to, { recursive: true, force: true });
+  if (!looksOf(LOOKS(dir), plan) && words)
+    await lookFilm(prepareFilm(projectDir, plan, { words, duration, media }), { format, signal, onWait });
+  if (looksOf(LOOKS(dir), plan)) fs.cpSync(LOOKS(dir), to, { recursive: true });
+}
+
+/** How different two small pictures are where they differ most, 0 to 1. */
+async function difference(a, b) {
+  const { ffmpeg: bin } = requireFfmpeg();
+  const raw = async (file) => {
+    const tmp = `${file}.raw`;
+    await run(bin, [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      file,
+      '-vf',
+      'scale=36:36:flags=area,format=rgb24',
+      '-f',
+      'rawvideo',
+      tmp,
+    ]);
+    const data = fs.readFileSync(tmp);
+    fs.rmSync(tmp, { force: true });
+    return data;
+  };
+  const [x, y] = await Promise.all([raw(a), raw(b)]);
+  if (x.length !== y.length) return 1;
+  let most = 0;
+  for (let i = 0; i < x.length; i++) most = Math.max(most, Math.abs(x[i] - y[i]));
+  return most / 255;
+}
+
+const SAME = 0.05; // two pictures of an unchanged shot differ by less than this
+/**
+ * The shots of a changed film that look the way they did, so they need not be filmed again: [{ name, start, stop }].
+ * Empty when that cannot be known.
+ */
+export async function unchangedShots(projectDir, was, now) {
+  const dir = path.join(projectDir, 'film');
+  const after = LOOKS(dir);
+  const before = `${after}-before`;
+  if (!exists(before) || !exists(after) || !looksOf(before, was) || !looksOf(after, now)) return [];
+  const shots = {};
+  for (const n of fs.readdirSync(after)) {
+    const [, name, frame] = n.match(/^(.+) (\d{4})\.png$/) || [];
+    if (name) (shots[name] ||= []).push({ n, frame: Number(frame) });
+  }
+  const same = await Promise.all(
+    Object.entries(shots).map(async ([name, list]) => {
+      if (list.length < 2 || !list.every((x) => exists(path.join(before, x.n)))) return null;
+      const apart = await Promise.all(list.map((x) => difference(path.join(before, x.n), path.join(after, x.n))));
+      const at = list.map((x) => x.frame);
+      return Math.max(...apart) < SAME ? { name, start: Math.min(...at), stop: Math.max(...at) } : null;
+    })
+  );
+  return same.filter(Boolean);
+}
+
 /** Film it. The frames become one silent clip; an interrupted render carries on where it stopped. */
-export async function renderFilm(dir, out, { quality = 'fast', format, duration, signal, onProgress, onWait }) {
+export async function renderFilm(
+  dir,
+  out,
+  { quality = 'fast', format, duration, signal, onProgress, onWait, keep = [], from = null }
+) {
   const frames = Math.round(duration * FPS);
   const folder = path.join(dir, 'frames');
+  // shots that did not change are taken from the clip that has them, and only the others are filmed
+  let only = [];
+  const was = keep.length && from && exists(from) ? await probe(from) : null;
+  // a clip that was drawn again for the final is larger than the frames filmed now, and the two cannot be mixed
+  const alike = was && quality === 'fast' && Math.min(was.width, was.height) === FAST;
+  if (alike && format.fps === FPS) {
+    const all = [
+      ...new Set(
+        fs
+          .readdirSync(LOOKS(dir))
+          .map((n) => n.match(/^(.+) \d{4}\.png$/)?.[1])
+          .filter(Boolean)
+      ),
+    ];
+    only = all.filter((n) => !keep.some((k) => k.name === n));
+    fs.rmSync(folder, { recursive: true, force: true });
+    ensureDir(folder);
+    await ffmpeg(['-i', from, '-start_number', '1', '-vf', 'format=rgb24', path.join(folder, '%04d.png')], { signal });
+    for (const n of fs.readdirSync(folder)) {
+      const f = Number.parseInt(n, 10);
+      if (!keep.some((k) => f >= k.start && f <= k.stop)) fs.rmSync(path.join(folder, n));
+    }
+  }
   const count = () => (exists(folder) ? fs.readdirSync(folder).filter((n) => /^\d{4}\.png$/.test(n)).length : 0);
   const timer = setInterval(() => onProgress?.(Math.min(0.99, count() / frames)), 3000);
   let res;
   try {
     // what a look still calls a fault was shown to the director and kept: the film is made all the same
-    res = await blender(dir, 'render', ['--quality', quality, '--anyway'], { format, signal, onWait });
+    res = await blender(
+      dir,
+      'render',
+      ['--quality', quality, '--anyway', ...(only.length ? ['--shots', only.join(',')] : [])],
+      { format, signal, onWait }
+    );
   } finally {
     clearInterval(timer);
   }

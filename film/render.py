@@ -309,6 +309,7 @@ def inspect():
     for e in FILM['sounds']:
         if not e.get('always') and not any(s.stage == e['stage'] and s.start <= e['frame'] <= s.stop for s in S): lost.setdefault((e['stage'].name, e['kind']), []).append(e['frame'])
     for (st, k), v in lost.items(): look.append("Nobody hears the sound '%s' at frame %s. It was written under stage('%s'), and that place isn't on screen then. Write it under the place where it happens." % (k, spans(sorted(v)), st))
+    bad += models.unlikely(S, hidden)
     for p in models.STAGED:
         M = {}
         for s in S:

@@ -45,11 +45,11 @@ def wall(a, b, height=2.8, m=None, thick=.18, holes=(), z=0., name='wall'):
 def room(size=(5, 4, 2.8), at=(0, 0, 0), walls=None, floor=None, ceiling=None, doors=(), windows=(), skirting='#2c2723', cornice=False, name='room', open_to=''):
     """Four walls, floor and ceiling. Walls are 'N', 'E', 'S', 'W'. doors: (wall, distance from the wall's left end as seen from inside, width, height).
     windows: (wall, distance, sill height, width, height). Leave walls out with open_to='S'. Returns every part by name."""
-    w, d, h = size; x, y = at[0], at[1]; z = at[2] if len(at) > 2 else 0.; walls = walls or M('plaster'); floor = floor or M('concrete'); ceiling = ceiling or M('plaster', '#8f8d86'); P = {}
+    w, d, h = size; x, y = at[0], at[1]; z = at[2] if len(at) > 2 else 0.; walls = walls or M('plaster'); floor = floor or M('concrete'); ceiling = ceiling or M('plaster', '#8f8d86'); P = {}; holes = {}
     ends = {'N': ((x - w / 2, y + d / 2), (x + w / 2, y + d / 2)), 'E': ((x + w / 2, y + d / 2), (x + w / 2, y - d / 2)), 'S': ((x + w / 2, y - d / 2), (x - w / 2, y - d / 2)), 'W': ((x - w / 2, y - d / 2), (x - w / 2, y + d / 2))}
     for s, (a, b) in ends.items():
         if s in open_to: continue
-        hs = [(q[1], 0., q[2], q[3]) for q in doors if q[0] == s] + [(q[1], q[2], q[3], q[4]) for q in windows if q[0] == s]; P[s] = wall(a, b, h, walls, .18, hs, z, name + ' wall ' + s)
+        hs = [(q[1], 0., q[2], q[3]) for q in doors if q[0] == s] + [(q[1], q[2], q[3], q[4]) for q in windows if q[0] == s]; holes[s] = hs; P[s] = wall(a, b, h, walls, .18, hs, z, name + ' wall ' + s)
         if skirting:
             sk = M('paint', skirting); D = V(*b) - V(*a); L = D.length; u = D / L; nn = V(u.y, -u.x); cuts = sorted([(q[0], q[0] + q[2]) for q in hs if q[1] < .1]); p = 0.
             for c0, c1 in cuts + [(L, L)]:
@@ -58,9 +58,9 @@ def room(size=(5, 4, 2.8), at=(0, 0, 0), walls=None, floor=None, ceiling=None, d
             if cornice: m0 = V(*a) + u * L / 2 + nn * .05; o = box((L, .1, .09), (m0.x, m0.y, z + h - .09), ceiling, bevel=.03, name='cornice'); o.rotation_euler = (0, 0, math.atan2(u.y, u.x)); attach(o, P[s])
     P['floor'] = box((w + .36, d + .36, .12), (x, y, z - .12), floor, bevel=0, name=name + ' floor'); P['ceiling'] = box((w + .36, d + .36, .12), (x, y, z + h), ceiling, bevel=0, name=name + ' ceiling'); P['at'] = (x, y, z); P['size'] = size
     def spot_on(s, along, up=0., off=0.): a, b = ends[s]; u = (V(*b) - V(*a)).normalized(); n = V(u.y, -u.x); p = V(*a) + u * along + n * off; return (p.x, p.y, z + up)
-    P['on'] = spot_on; P['turn'] = {'N': 180, 'E': 270, 'S': 0, 'W': 90}; return P
-def door(at, turn=0., w=.86, h=2.04, kind='panel', m=None, open=0., hand='L', frame=True):
-    """A door in its frame. Swing it with spin(door['leaf'], {f0: turn, f1: turn + 80}). kind: panel, plain, steel, cell, glass."""
+    P['on'] = spot_on; P['holes'] = holes; P['turn'] = {'N': 180, 'E': 270, 'S': 0, 'W': 90}; return P
+def door(at, turn=0., w=.86, h=2.04, kind='panel', m=None, open=0., hand='L', frame=True, knob=True):
+    """A door in its frame. Swing it with spin(door['leaf'], {f0: turn, f1: turn + 80}), or turn - 80 with hand='R'. knob=False leaves the doorknob off. kind: panel, plain, steel, cell, glass."""
     m = m or {'panel': M('paint', '#3b2a20', rough=.4), 'plain': M('varnish'), 'steel': M('paint', '#5d6a68', wear=.6), 'cell': M('paint', '#4a5450', wear=.6), 'glass': M('varnish')}[kind]; s = 1 if hand == 'L' else -1; ps = []; hinge = R(at, turn, -s * w / 2, 0, 0); X = lambda x, y=0, z=0: R(at, turn, x, y, z)
     if kind == 'cell':
         n = max(4, int(w / .115)); ps += [rod(X(-w / 2 + .03 + (w - .06) * i / n, 0, .02), X(-w / 2 + .03 + (w - .06) * i / n, 0, h - .02), .011, m, sides=12) for i in range(n + 1)] + [box((w, .018, .055), X(0, 0, z0), m, turn) for z0 in (.02, .72, 1.05, h - .08)] + [box((.10, .05, .20), X(s * (w / 2 - .07), 0, .92), m, turn)]
@@ -69,8 +69,9 @@ def door(at, turn=0., w=.86, h=2.04, kind='panel', m=None, open=0., hand='L', fr
         if kind == 'panel': ps += [box((w * .34, .012, hh), X(xx, f * .022, zz), m, turn, .006) for xx in (-w * .22, w * .22) for zz, hh in ((.22, .62), (.98, .86)) for f in (1, -1)]
         if kind == 'steel': ps += [box((w * .9, .008, .02), X(0, f * .024, zz), m, turn) for zz in (.2, h - .25) for f in (1, -1)] + [ball(X(xx, .024, zz), .008, m, detail=8) for xx in (-w * .44, w * .44) for zz in [.1 + .19 * i for i in range(10)]]
         if kind == 'glass': ps.append(box((w * .62, .046, h * .42), X(0, 0, h * .50), glass('pane', rough=.25), turn, .001))
-        b = M('brass'); kx = s * (w / 2 - .065); ps += [lathe([(.026, 0), (.026, .006), (.008, .008), (.008, .034), (.022, .040), (.027, .052), (.020, .066), (.0, .068)], X(kx, 0, 1.0), b, 24) for _ in (0, 1)]
-        for q, f in zip(ps[-2:], (1, -1)): q.rotation_euler = V(R((0, 0, 0), turn, 0, f, 0)).to_track_quat('Z', 'Y').to_euler(); q.location = X(kx, f * .021, 1.0)
+        b = M('brass'); kx = s * (w / 2 - .065)
+        if knob: ps += [lathe([(.026, 0), (.026, .006), (.008, .008), (.008, .034), (.022, .040), (.027, .052), (.020, .066), (.0, .068)], X(kx, 0, 1.0), b, 24) for _ in (0, 1)]
+        for q, f in zip(ps[-2:] if knob else (), (1, -1)): q.rotation_euler = V(R((0, 0, 0), turn, 0, f, 0)).to_track_quat('Z', 'Y').to_euler(); q.location = X(kx, f * .021, 1.0)
         ps.append(box((.03, .046, .14), X(kx, 0, .87), b, turn, .003))
     leaf = whole('door leaf', ps, hinge, turn); leaf.rotation_euler.z -= rad(open) * s; fr = []
     if frame: fm = M('paint', '#2c211a', rough=.45) if kind in ('panel', 'plain', 'glass') else m; fr = [box((.07, .24, h + .06), X(q * (w / 2 + .036), 0, 0), fm, turn) for q in (1, -1)] + [box((w + .15, .24, .07), X(0, 0, h + .002), fm, turn)]
