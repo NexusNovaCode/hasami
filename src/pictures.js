@@ -15,7 +15,14 @@ const MOST = 6; // pictures looked up for one video
 const rest = (ms, signal) =>
   new Promise((ok) => {
     const t = setTimeout(ok, ms);
-    signal?.addEventListener('abort', () => (clearTimeout(t), ok()), { once: true });
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(t);
+        ok();
+      },
+      { once: true }
+    );
   });
 
 /** One request at a time, and when the library says it is asked too often, wait as long as it says and ask again. */

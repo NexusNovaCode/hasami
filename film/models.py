@@ -371,6 +371,38 @@ class Actor:
         veer turns a walk or a run on the way, in degrees, right is positive: for going round a corner, or to straighten one that drifts."""
         c = clip(name); root = c['J'][:, [IDX['LeftUpLeg'], IDX['RightUpLeg']]].mean(1); stays = np.ptp(root[:, :2], 0).max() < .55
         s.runs.append(dict(c=c, f=int(start), at=None if at is None else V(at[0], at[1], at[2] if len(at) > 2 else s.floor), face=face, skip=skip, speed=0. if still else speed, blend=blend, mirror=mirror, loop=stays if loop is None else loop, stays=stays, hold=hold, travel=travel, veer=veer)); s.runs.sort(key=lambda r: r['f']); s.memo.clear(); return s
+    def go(s, name, to, start=1, face=None, speed=1., then=None, stop=12):
+        """Walk to a place, from wherever they are, and stay there: to is a point or a list of points to pass. They turn the way they go, slow down, and end facing `face`. then is the movement they stand there with."""
+        L = [tuple(map(float, p[:2])) for p in (to if isinstance(to[0], (tuple, list)) else [to])]; s.play(name, start, speed=speed, blend=12); r = next(x for x in s.runs if x['f'] == int(start) and x['c'] is clip(name)); r['way'] = L; r['stays'] = r['loop'] = False
+        i = s.runs.index(r); P0 = Actor.base(_upto(s, i), [r['f']])[1][0] if i else np.array([s.at.x, s.at.y, 0]); C = _curve([tuple(P0[:2])] + L); F = np.arange(r['f'], r['f'] + 900.); s.run(r, i, F); near = r['far'] > C[2][-1] - .02
+        if not near.any(): raise ValueError('%s would walk for more than 25 seconds to get to %s. Bring it closer' % (s.name, L[-1]))
+        end = int(F[np.argmax(near)]); e = C[1][-1] if face is None else face; s.play(then or name, max(int(start) + 6, end - stop), at=C[0][-1], face=float(e), blend=stop + 6, still=not then); next(x for x in s.runs if x['f'] == max(int(start) + 6, end - stop))['ends'] = True; s.arrives = end + 6; return s
+    def _along(s, r, q, d, to, face, up, B, t):
+        """A walk laid along a line: as far along it as the walk has come, turned the way the line goes."""
+        if 'line' not in r: r['line'] = _curve([(to.x, to.y)] + r['way'])
+        C, H, S = r['line']; a = np.array([math.sin(rad(face)), math.cos(rad(face))]); b = max(12., abs((H[0] - face + 180) % 360 - 180) / 4); x = np.clip(t / b, 0, 1); u = np.maximum(0, d[:, 0] * a[0] + d[:, 1] * a[1]); u = np.clip(u - u / np.maximum(1, t) * b * (x - x ** 4 * (x * x - 3 * x + 2.5)), 0, S[-1]); r['far'] = u; side = d[:, 0] * a[1] - d[:, 1] * a[0]; h = np.radians(np.interp(u, S, np.unwrap(H, period=360))); p = np.stack([np.interp(u, S, C[:, 0]) + side * np.cos(h), np.interp(u, S, C[:, 1]) - side * np.sin(h), d[:, 2] + up], 1)
+        return qn(qm(qm(qa((0, 0, 1), -(h - rad(face)))[:, None], q), B['A'])), p
+    def hold(s, obj, start=1, stop=None, high=None, out=None, turn=None, over=18, grab=.5):
+        """Something big in both hands, upright in front of them: a painting, a box, a tray. They reach for its sides, take it at `start` from where it is, and it stays with their body while they turn and walk. high is its lower edge above the ground, out how far in front, turn the way its front looks against the way they face (180: at them), grab how far up its sides the hands are."""
+        bpy.context.view_layer.update(); M = obj.matrix_world.inverted(); pts = np.array([tuple(M @ x.matrix_world @ V(c)) for x in [obj] + list(obj.children_recursive) if x.type == 'MESH' for c in x.bound_box]); lo, hi = pts.min(0), pts.max(0); W, T, H = hi - lo; start = int(start); g = dict(who=s, hand='both', obj=obj, a=start, b=stop, at=(0, 0, 0), turn=(0, 0, 0), hang=0.)
+        N = np.arange(max(1, start - 40), (int(stop) if stop else _film()['frames']) + 1.); memo = {}
+        def way():
+            if 'P' not in memo:
+                Q, P = s.base(N); y = np.unwrap(_yaw(Q)); k = np.hanning(15)[1:-1]; k /= k.sum(); soft = lambda v: np.convolve(np.pad(v, 6, 'edge'), k, 'valid'); go = np.stack([np.interp(N, [a for a, _ in s.goes], [v[i] for _, v in s.goes]) for i in range(3)], 1) if s.goes else np.zeros((len(N), 3)); memo['P'] = np.stack([soft(P[:, i] + go[:, i]) for i in range(3)], 1); memo['y'] = soft(y); m = pose(obj, start, g); memo['m'] = (np.array(m.translation), _yaw(qf(m)[None])[0])
+                e = memo['y'][np.searchsorted(N, start)]; own = memo['m'][1] - e; memo['t'] = rad(turn) if turn is not None else round(own / (math.pi / 2)) * math.pi / 2
+            return memo
+        z0 = high if high is not None else max(.52 * s.k * s.B['high'] / 1.75, .84 * s.k * s.B['high'] - H); far = out if out is not None else .27 + T / 2
+        def at(F):
+            m = way(); F = np.asarray(F, float); w = ease((F - start) / over); y = np.interp(F, N, m['y']); p = np.stack([np.interp(F, N, m['P'][:, i]) for i in range(3)], 1); hip = m['P'][:, 2].mean(); c = np.stack([p[:, 0] + np.sin(y) * far, p[:, 1] + np.cos(y) * far, s.floor + z0 + (p[:, 2] - hip) * .6], 1); mid = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]); t = y + m['t']; q = qa((0, 0, 1), -t); c = c - qr(q, mid)
+            y0 = m['m'][1]; d = (t - y0 + np.pi) % (2 * np.pi) - np.pi; lift = np.sin(np.pi * np.clip((F - start) / over, 0, 1)) * .05; r = qa((0, 0, 1), -(y0 + d * w)); return m['m'][0] + (c - m['m'][0]) * w[:, None] + np.stack([0 * lift, 0 * lift, lift], 1), r
+        g['both'] = at; s.tail.setdefault('carry', []).append(g); CARRIED.setdefault(obj.name, []).append(g)
+        def edge(q):      # the side of the thing that is on that side of them
+            def f_(f):
+                c, r = at([f]); y = np.interp(f, N, way()['y']); left = np.array([-math.cos(y), math.sin(y), 0]) * (1 if q == 'L' else -1); X = [np.array([x, (lo[1] + hi[1]) / 2, lo[2] + H * grab]) for x in (lo[0], hi[0])] if abs(qr(r[0], np.array([1., 0, 0])) @ left) > .7 else [np.array([(lo[0] + hi[0]) / 2, x, lo[2] + H * grab]) for x in (lo[1], hi[1])]; return V(max((c[0] + qr(r[0], x) for x in X), key=lambda p: (p - c[0]) @ left))
+            return f_
+        for q in 'LR':
+            sg = 1 if q == 'L' else -1; ahead = lambda f, sg=sg: V((math.sin(np.interp(f, N, way()['y'])) , math.cos(np.interp(f, N, way()['y'])), .25)); inward = lambda f, sg=sg: V((math.cos(np.interp(f, N, way()['y'])) * sg, -math.sin(np.interp(f, N, way()['y'])) * sg, 0)); s.touch(q, edge(q), max(1, start - 14), stop, palm=inward, fingers=ahead, over=14 if start > 14 else 0, out=8, off=.012); s.grip(q, 'open', max(1, start - 14)); s.grip(q, 'hold', start)
+        return s
     def touch(s, hand, spot, start=1, stop=None, palm=None, fingers=None, over=8, out=None, off=.0, elbow=None):
         """Keep the palm of a hand on a spot: a point, a function of the frame, or a place on somebody: (p, 'chest', (to their left, forward, up)). palm is the direction the palm faces, fingers the way they point, elbow the way the elbow goes. off keeps it that far away.
         It arrives over frames after start. over=0 is there at once: for somebody who is already doing it when a shot begins."""
@@ -437,6 +469,7 @@ class Actor:
         return s
     def _held(s, g, G):
         """Where a carried thing is, and how it is turned, on some frames."""
+        if g.get('both'): return g['both'](G)
         c, r = s.hand(g['hand'], G)
         if g['hang']:
             D, _ = s.solve(G); L = float(g['hang']); fw = qr(D[:, s.B['i']['Hips']], np.array([0, -1., 0])); lean = np.zeros((len(G), 2)); at = np.array(g['at'] if not isinstance(g['at'], str) else (0, 0, 0), float) * [1, -1, 1]; ends = [0] + [i for i in range(1, len(G)) if G[i] - G[i - 1] > 1] + [len(G)]
@@ -470,7 +503,11 @@ class Actor:
             use = F >= r['f'] if i else np.ones(n, bool)
             if not use.any(): continue
             q, p = s.run(r, i, F[use])
-            if i and r['blend'] > 1: w = ease((F[use] - r['f']) / r['blend']); q = qs(Q[use], q, np.broadcast_to(w[:, None], q.shape[:2])); p = P[use] + (p - P[use]) * w[:, None]
+            if i and r['blend'] > 1:      # they turn round as one body, the short way, and a big turn takes longer than a small one
+                y0, y1 = _yaw(Q[use]), _yaw(q); d = (y1 - y0 + np.pi) % (2 * np.pi) - np.pi; n_ = (i, len(s.runs))
+                if r.get('big', (0, 0))[0] != n_: a, b = (_yaw(g)[0] for g in (Actor.base(_upto(s, i), [r['f']])[0], s.run(r, i, np.array([r['f'] + 0.]))[0])); r['big'] = (n_, abs(math.degrees((b - a + math.pi) % (2 * math.pi) - math.pi)))
+                big = r['big'][1]; w = ease((F[use] - r['f']) / max(r['blend'], big / 4))
+                z = lambda y: qa((0, 0, 1), -y)[:, None]; q = qm(z(y0 + d * w), qs(qm(z(-y0), Q[use]), qm(z(-y1), q), np.broadcast_to(w[:, None], q.shape[:2]))); p = P[use] + (p - P[use]) * w[:, None]
             Q[use] = q; P[use] = p
         return Q, P
     def clock(s, r, F):
@@ -496,6 +533,7 @@ class Actor:
         if r['at'] is not None or i == 0: to = r['at'] or V(s.at.x, s.at.y, s.floor); face = r['face'] if r['face'] is not None else s.face0; fl = to.z
         else: Q1, P1 = Actor.base(_upto(s, i), [r['f']]); to = V(P1[0]); g = qr(Q1[0, 0], np.array([0, -1., 0])); face = math.degrees(math.atan2(g[0], g[1])) if r['face'] is None else r['face']; fl = s.floor
         turn = -(rad(face) - yaw0); z = qa((0, 0, 1), turn); q = qm(z, q); d = p - [o[0], o[1], 0]
+        if r.get('way'): return s._along(r, q, qr(z, d * k), to, face, fl + B['ankle'] * s.k - k * low, B, F - r['f'])
         if tuple(r['travel']) != (1, 1, 1): d = np.concatenate([d[:, :2] * r['travel'][:2], (low + (h(c['J0'][None])[0, 2] - c['J0'][IDX['LeftFoot'], 2]) + (d[:, 2:] - (low + h(c['J0'][None])[0, 2] - c['J0'][IDX['LeftFoot'], 2])) * r['travel'][2])], 1)
         p = qr(z, d * k); p[:, 0] += to.x; p[:, 1] += to.y; p[:, 2] += fl + B['ankle'] * s.k - k * low
         return qn(qm(q, B['A'])), p
@@ -602,7 +640,7 @@ class Actor:
         up = 1. if not s.tips else np.interp(F, [k for k, _ in s.tips], [max(map(abs, v)) < 1 for _, v in s.tips])      # somebody who tips over has let go of the ground
         for q in 'LR':
             for f0, f1, sole in s.fixed[q]:
-                w = ease((F - f0 + 3) / 3.) * (1 - ease((F - f1) / 3.)) * up
+                cut = {r['f'] for r in s.runs[1:] if r['blend'] <= 1}; w = ((F >= f0) * 1. if f0 in cut else ease((F - f0 + 3) / 3.)) * ((F <= f1) * 1. if f1 + 1 in cut else 1 - ease((F - f1) / 3.)) * up
                 if w.max() > 0: s._step(D, P, F, dict(q=q, spot=sole, turn=None), w); P = s._place(D, hip)
         return D, P, hip
     def plant(s, frames):
@@ -610,10 +648,12 @@ class Actor:
         s.fixed = None; s.memo.clear(); F = np.asarray(frames, float); acts, s.acts = s.acts, []; D, P = s.solve(F); s.acts = acts; s.memo.clear(); B = s.B; fix = {}
         for q in 'LR':
             i = B['i'][_SIDE[q] + 'Foot']; so = P[:, i] + qr(D[:, i], (B['sole'][q] - B['J'][i]) * s.k); g = np.gradient(so, axis=0) * FPS; v = np.linalg.norm(g[:, :2], axis=1); low = (so[:, 2] < s.floor + .05) & (so[:, 2] > s.floor - .15) & (np.abs(g[:, 2]) < .6); on = low & (v < .28); L = []; a = None
+            cut = {r['f'] for r in s.runs[1:] if r['blend'] <= 1}
             for j in range(len(F) + 1):
-                if j < len(F) and on[j] and (a is None or np.linalg.norm(so[j, :2] - so[a:j + 1, :2].mean(0)) < .07): a = j if a is None else a; continue
+                if j < len(F) and on[j] and not (a is not None and F[j] in cut) and (a is None or np.linalg.norm(so[j, :2] - so[a:j + 1, :2].mean(0)) < .07): a = j if a is None else a; continue
                 if a is not None and j - a >= 4: m = so[a:j].mean(0); m[2] = min(m[2], s.floor + .012) if m[2] > s.floor else s.floor; L.append((F[a], F[j - 1], tuple(m)))
                 a = j if j < len(F) and on[j] else None
+            for c in cut: L = [(c if c <= f0 <= c + 4 else f0, c - 1 if c - 4 <= f1 < c else f1, m) for f0, f1, m in L]      # on the ground up to the cut and from it, not across it
             fix[q] = L
         s.fixed = fix; return s
     def _face(s, F, D, P):
@@ -746,6 +786,43 @@ def cord(path, r=.003, m=None, start=1, stop=None, name='cord', sides=8, up=(0, 
     P = np.concatenate(S, 1); me = bpy.data.meshes.new(name); me.from_pydata(P[0].tolist(), [], [(i * sides + j, i * sides + (j + 1) % sides, (i + 1) * sides + (j + 1) % sides, (i + 1) * sides + j) for i in range(N - 1) for j in range(sides)] + [tuple(range(sides))[::-1], tuple(range((N - 1) * sides, N * sides))]); box_uv(me); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); me.materials.append(m) if m else None
     if callable(path): return played(name, me, P, F[0])
     o = bpy.data.objects.new(name, me); _film()['col'].objects.link(o); return o
+def cuts(S):
+    """Somebody who is put somewhere else when a shot begins is there at once: the cut hides it."""
+    for p in STAGED:
+        for i, r in enumerate(p.runs):
+            c = next((x.start for x in S if abs(x.start - r['f']) <= 3), None)
+            if i and c and r['at'] is not None and max(_jump(p, i)[0] / .25, _jump(p, i)[1] / 35) > 1:
+                r['f'] = c; r['blend'] = 1; r.pop('big', None)
+                for a in p.acts:      # what their hands and eyes were doing ends, or has begun, at the cut
+                    if a['b'] and abs(a['b'] - c) <= 3: a['b'] = c - 1; a['out'] = 1
+                    if abs(a['a'] - c) <= 3: a['a'] = c; a['over'] = 0
+        p.runs.sort(key=lambda r: r['f']); p.memo.clear()
+def _jump(p, i):
+    r = p.runs[i]; F = np.array([r['f'] + 0.]); Q, P = Actor.base(_upto(p, i), F); q, x = p.run(r, i, F); return float(np.linalg.norm((x - P)[0, :2])), abs(math.degrees((_yaw(q)[0] - _yaw(Q)[0] + math.pi) % (2 * math.pi) - math.pi))
+def unlikely(S, hidden):
+    """What nobody could do, seen in a shot."""
+    out = []
+    for s in S:
+        for p in STAGED:
+            if p.arm.name not in s.stage.objects or p.arm.name in hidden(s): continue
+            for i, r in enumerate(p.runs):
+                if i and r['at'] is not None and not r.get('ends') and s.start < r['f'] < s.stop:
+                    m, a = _jump(p, i)
+                    if m > .3: out.append("Shot '%s', frame %d: %s slides %.1f m to another place. Let them walk there with go, or move them at a cut." % (s.name, r['f'], p.name, m))
+            for g in p.tail.get('carry', []):
+                if g['hand'] == 'both' or g['hang'] or g['a'] > s.stop or (g['b'] or 1e9) < s.start: continue
+                z = [c for x in [g['obj']] + list(g['obj'].children_recursive) if x.type == 'MESH' for c in (np.array(x.bound_box) @ np.array(x.matrix_world.to_3x3()).T + np.array(x.matrix_world.translation))]
+                if z and sorted(np.ptp(np.array(z), 0))[-2] > .4: out.append("Shot '%s': %s carries '%s' in one hand, and it is too big for that: it would swing through their legs. Use hold." % (s.name, p.name, g['obj'].name))
+    return list(dict.fromkeys(out))
+def _yaw(Q):
+    """The compass way hips look, in radians, for (frames, bones, 4) or (frames, 4)."""
+    g = qr(Q[:, 0] if np.ndim(Q) == 3 else Q, np.array([0, -1. if np.ndim(Q) == 3 else 1., 0])); return np.arctan2(g[:, 0], g[:, 1])
+def _curve(L):
+    """A line through some points with its corners walked round: points every 2 cm, the way it goes there in degrees, and how far along each is."""
+    L = [np.array(p, float) for p in L]; L = [L[0]] + [b for a, b in zip(L, L[1:]) if np.linalg.norm(b - a) > .05]
+    if len(L) < 2: raise ValueError('that is where they already are')
+    for _ in range(3): L = [L[0]] + [x for a, b in zip(L, L[1:]) for x in ((a * .8 + b * .2), (a * .2 + b * .8))] + [L[-1]] if len(L) > 2 else L
+    L = np.array(L); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]); x = np.linspace(0, s[-1], max(8, int(s[-1] / .02))); C = np.stack([np.interp(x, s, L[:, i]) for i in (0, 1)], 1); t = np.gradient(C, axis=0); return C, np.degrees(np.unwrap(np.arctan2(t[:, 0], t[:, 1]))), x
 def _upto(s, i):
     import copy; c = copy.copy(s); c.runs = s.runs[:i]; return c
 def _spots(t, F):

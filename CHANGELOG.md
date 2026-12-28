@@ -4,6 +4,10 @@
 
 - The real thing in the picture. When a story shows something people know by sight (a painting, a photograph, a map), the real one is on screen, never a stand-in. Add your own file, or Hasami finds a public domain picture through Wikipedia and Wikimedia Commons. In a filmed story it hangs in a frame, is carried or lies on a table, and a clip of yours can play on a screen. Turn the search off with `"pictures": { "find": false }` in `config.json`.
 - A note on a filmed story films only the shots that changed, not the whole film again.
+- People in filmed stories move more naturally. They walk to a place, set off and stop with weight, turn their whole body the short way, and no longer slide or jump to a new spot in the middle of a shot. Something big, like a painting, is held in two hands and moves with the body instead of passing through the legs. A shot where somebody slides, or carries a big thing in one hand, is sent back for repair before filming.
+- The first shot of a filmed story is something happening, not somebody standing there, and famous things have their real size.
+- Doors stand in their doorways: a door given where its hole in the wall begins is moved to the middle of it.
+- `hasami film look` and `hasami film apply` take a film plan written by hand or by your own agent, and film only the shots that changed.
 - The README says exactly what Hasami fetches from the internet.
 
 ## 0.1.1 (2026-12-27)

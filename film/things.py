@@ -79,7 +79,7 @@ def artwork(m, at, high, turn=180., edge=.07, frame=None):
     """A real picture at its own proportions: a painting, a photograph, a poster. m is the picture, at the middle of its lower edge,
     against the wall. edge is how wide the frame is, 0 for none. Its back is bare wood, so it can be taken down, turned round and carried."""
     im = next(n.image for n in m.node_tree.nodes if n.type == 'TEX_IMAGE'); w = high * im.size[0] / max(1, im.size[1]); X = lambda x, y=0., z=0.: P(at, turn, x, y, z); W, H = w + 2 * edge, high + 2 * edge
-    ps = [sheet(w, high, X(0, -.026, edge), m, turn), box((w + edge, .012, high + edge), X(0, -.008, edge / 2), M('planks', '#8a6a45'), turn, 0)]
+    ps = [sheet(w, high, X(0, -.026, edge), m, turn), box((w + edge, .012, high + edge), X(0, -.008, edge / 2), M('wood', '#8a6a45'), turn, 0)]
     if edge:
         k = frame or mat('gilt', 'brass', '#a8813a', wear=.35)
         ps += [box((edge, .045, H), X(q * (W - edge) / 2, -.024), k, turn, .008) for q in (1, -1)] + [box((w, .045, edge), X(0, -.024, q), k, turn, .008) for q in (0, H - edge)]

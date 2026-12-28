@@ -494,6 +494,50 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
   return { ...out, say, asks };
 }
 
+/**
+ * A film plan written by hand or by the person's own agent (knowledge/film.md), for a video that is already filmed.
+ * `look` only builds it and takes the small pictures. Otherwise it becomes the next version, and only the shots that
+ * changed are filmed.
+ */
+export async function applyFilm(projectDir, plan, { look = false, ...opts } = {}, emit = noop) {
+  const ctx = await context(projectDir, noop);
+  const version = loadVersion(projectDir, opts.version);
+  if (!version.film) throw new Error('The last version of this project is not a filmed story.');
+  const words = ctx.transcripts[version.narration]?.words || [];
+  const narration = {
+    name: version.narration,
+    words,
+    duration: ctx.media[version.narration]?.duration || version.edit.duration,
+  };
+  const format = ctx.style.values.format;
+  const duration = lengthOf(narration, format);
+  const film = { places: plan.places };
+  const real = await realThings(projectDir, plan.pictures, ctx.media, emit, opts);
+  const media = real.media || ctx.media;
+  const wrong = checkFilm(film, words, duration);
+  if (wrong.length) throw new Error(wrong.join('\n'));
+  const build = { words, duration, media, format, signal: opts.signal };
+  await keepLooks(projectDir, version.film, build);
+  const seen = await lookFilm(prepareFilm(projectDir, film, build), build);
+  if (seen.error) throw new Error(seen.error);
+  if (look) return { ...seen, lost: real.lost };
+  const out = await drawAndFinish(
+    projectDir,
+    {
+      film,
+      emphasis: plan.emphasis || version.edit.captions?.emphasis,
+      narration,
+      script: version.script || '',
+      title: version.edit.title,
+      spine: version.spine,
+    },
+    { by: 'you', kind: 'revision', from: version.id, say: '' },
+    emit,
+    { ...opts, was: version }
+  );
+  return { ...out, fix: seen.fix };
+}
+
 /** The next version of a video made from words: new pictures, and a new script when a note asks for one. */
 export async function reviseFromWords(projectDir, emit = noop, opts = {}) {
   const ctx = await context(projectDir, noop);

@@ -432,6 +432,7 @@ Make a video
   hasami new <name> --brief "the story, or just a subject"   then cut: a video from words alone (--style explainer explains how something works)
   hasami music find "<mood>"   find a free, public domain track and listen to its beat
   hasami film [setup|off]     film stories with real people and places, in Blender
+  hasami film look|apply <film-plan.json>  see a film plan of your own as small pictures, or film it
   hasami voice                the voice for videos made from words; "hasami voice setup" installs a free natural one
   hasami models               your 3D models a scene can show; add <file.glb> to add one
   hasami tools                what the engine uses, and what you can add (voices, 3D, generators)
@@ -652,6 +653,21 @@ export async function main(argv) {
         return console.log(
           `${c.green('✓')} Stories are now filmed, with ${st.blender}\nWhat a story needs is downloaded the first time it is used, into ${st.library}: people and movements from Microsoft Rocketbox (MIT), models and surfaces from Poly Haven (CC0). Expect a few hundred MB over time.\nFilming takes about 1 second a picture on a good graphics card: 15 to 30 minutes for a short. Turn it off with "hasami film off".`
         );
+      }
+      if (rest[0] === 'look' || rest[0] === 'apply') {
+        if (!rest[1]) throw new Error(`Usage: hasami film ${rest[0]} <film-plan.json>   (knowledge/film.md)`);
+        const { applyFilm } = await import('./create.js');
+        const plan = JSON.parse(fs.readFileSync(path.resolve(rest[1]), 'utf8'));
+        const out = await applyFilm(
+          resolveProject(flags.project),
+          plan,
+          { look: rest[0] === 'look' },
+          printer(flags.json)
+        );
+        if (flags.json) return console.log(JSON.stringify(out, null, 2));
+        for (const x of [...(out.lost || []), ...(out.fix || [])]) console.log(`${c.yellow('fix')}  ${x}`);
+        for (const x of out.look || []) console.log(c.dim(`look ${x}`));
+        return console.log((out.pictures || [`${c.green('✓')} ${out.version}`]).join('\n'));
       }
       if (rest[0] === 'off') {
         setConfig({ film: { ...(getConfig().film || {}), on: false } });
