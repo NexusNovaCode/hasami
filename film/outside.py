@@ -42,6 +42,11 @@ def gravel(area, n=4000, r=(.018, .042), at=(0, 0, 0), m=None, seed=1, top=None,
     q = np.random.default_rng(seed); g = (1 + 5 ** .5) / 2; I = np.array([(-1, g, 0), (1, g, 0), (-1, -g, 0), (1, -g, 0), (0, -1, g), (0, 1, g), (0, -1, -g), (0, 1, -g), (g, 0, -1), (g, 0, 1), (-g, 0, -1), (-g, 0, 1)]) / 1.9; T = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
     x, y = q.uniform(area[0], area[2], n), q.uniform(area[1], area[3], n); s = q.uniform(r[0], r[1], n); z = (np.vectorize(top)(x, y) if top else np.zeros(n)) + s * q.uniform(-.1, .55, n); P = I[None] * q.uniform(.66, 1.2, (n, 12, 1)) * (s[:, None, None] * q.uniform(.65, 1.15, (n, 1, 3))); a = q.uniform(0, 6.283, n); c, d = np.cos(a)[:, None], np.sin(a)[:, None]; P = np.stack([P[..., 0] * c - P[..., 1] * d, P[..., 0] * d + P[..., 1] * c, P[..., 2]], -1) + np.stack([x, y, z], 1)[:, None]
     return put(name, P.reshape(-1, 3), (np.arange(n)[:, None, None] * 12 + T[None]).reshape(-1, 3), m or M('rock', '#5a554e'), at, turn)
+def leaf(color):
+    """Leaves let the light through: seen against the sun they glow, they are not black."""
+    name = 'leaf ' + color; m = bpy.data.materials.get(name)
+    if m: return m
+    m = bpy.data.materials.new(name); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); k = Nodes(t); c = rgb(color); k.node('OutputMaterial', Surface=k('MixShader', I0=.5, I1=k('BsdfDiffuse', Color=c), I2=k('BsdfTranslucent', Color=c))); return m
 def tree(at, h=7., kind='bare', seed=1, m=None):
     """kind: bare, leafy, pine."""
     q = random.Random(seed); vs, fs = [], []; tips = []; at = (at[0], at[1], at[2] if len(at) > 2 else 0.)
@@ -63,8 +68,8 @@ def tree(at, h=7., kind='bare', seed=1, m=None):
     if kind == 'leafy':
         lv, lf = [], []
         for p in tips:
-            for _ in range(16): c = p + V(q.gauss(0, .30), q.gauss(0, .30), q.gauss(0, .24)) * h / 7; u = V(q.gauss(0, 1), q.gauss(0, 1), q.gauss(0, .6)).normalized(); w = u.orthogonal().normalized(); s = h * .013; k = len(lv); lv.extend([tuple(c + u * s), tuple(c + w * s * .5), tuple(c - u * s), tuple(c - w * s * .5)]); lf.append((k, k + 1, k + 2, k + 3))
-        attach(put('leaves', lv, lf, M('grass', '#3a4a24', wear=0), at), o)
+            for _ in range(max(16, min(90, 16000 // len(tips)))): c = p + V(q.gauss(0, .42), q.gauss(0, .42), q.gauss(0, .32)) * h / 7; u = V(q.gauss(0, 1), q.gauss(0, 1), q.gauss(0, .6)).normalized(); w = u.orthogonal().normalized(); s = h * .013; k = len(lv); lv.extend([tuple(c + u * s), tuple(c + w * s * .5), tuple(c - u * s), tuple(c - w * s * .5)]); lf.append((k, k + 1, k + 2, k + 3))
+        attach(put('leaves', lv, lf, leaf(('#5f7038', '#6d7a3c', '#52683a')[seed % 3]), at), o)
     return o
 def tufts(n, area, h=.22, color='#4a5228', seed=1, on=None, avoid=()):
     """Grass where the camera can see it."""

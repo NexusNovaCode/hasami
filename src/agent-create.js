@@ -26,6 +26,9 @@ export async function planScript(ctx, opts = {}) {
     ctx.stumbles
       ? `# A first-time listener heard the previous script once\nThey knew nothing about the subject. This is where it lost them:\n${ctx.stumbles}\nRepair those lines and leave the others word for word. Say the thing in words the listener already has; a few more words are often the fix. Keep the angle, the facts, the length and the [pause] marks. Where the listener is wrong, or the person's request gives those exact words, keep the line.`
       : '',
+    ctx.too_long
+      ? `# The previous script is too long\n${ctx.too_long}\nCut whole sentences until it fits: keep the hook, the turn and the last line, and keep the other sentences word for word where you can.`
+      : '',
     `# Before you write: direct it
 ${
   tells
@@ -53,6 +56,7 @@ One JSON object:
   "why_title": "why a stranger would stop for it, in one sentence",
   "spine": { "for": "", "takeaway": "", "hook": "", "payoff": "", "feeling": "", "signature": "the one visual idea, in a sentence", "music": { "feel": "the music in one sentence: instruments, mood, how it changes", "search": ["three to six plain words for it: tense, heist, piano, dark, hopeful"], "bpm": 90 }, "palette": { "accent": "#rrggbb", "accent2": "#rrggbb", "why": "where the colours come from" } },
   "pictures": [ { "name": "short-name", "find": "words that find it, as its Wikipedia article is called" } ],
+  "seconds": the length in seconds this video should have (the one the person asked for, else the middle of the style's target),
   "script": "the narration as plain text, one sentence per line",
   "say": "two sentences to the person: the angle you chose and why",
   "asks": ["facts to confirm, or anything you need. Empty if nothing."]

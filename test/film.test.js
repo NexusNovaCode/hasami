@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { isFootage } from '../src/ffmpeg.js';
 import { checkFilm, cueTime, filmScenes } from '../src/film.js';
+import { scriptSeconds } from '../src/tts.js';
 import { ROOT } from '../src/util.js';
 
 const words =
@@ -12,6 +13,24 @@ const words =
     .map((w, i) => ({ w, s: i * 0.4, e: i * 0.4 + 0.3 }));
 const guide = fs.readFileSync(path.join(ROOT, 'knowledge', 'film.md'), 'utf8');
 const example = () => JSON.parse(guide.match(/```json\n([\s\S]*?)```/)[1]);
+
+test('the filming guide names everything a plan may call', () => {
+  const code = fs.readFileSync(path.join(ROOT, 'film', 'direct.py'), 'utf8');
+  const guide = fs.readFileSync(path.join(ROOT, 'knowledge', 'film.md'), 'utf8');
+  const lists = code.slice(code.indexOf('HERE = {}'), code.indexOf('DOES = '));
+  const names = [...lists.matchAll(/\(\w+, '([^']+)'\)/g)].flatMap((m) => m[1].split(' '));
+  assert.ok(names.length > 80);
+  const inner = ['glide', 'loft', 'piece']; // for scenes written by hand
+  assert.deepEqual(
+    names.filter((n) => !inner.includes(n) && !new RegExp(`\\b${n}\\b`).test(guide)),
+    []
+  );
+});
+
+test('the length of a script counts its words and its pauses', () => {
+  const s = Array(80).fill('word').join(' ');
+  assert.equal(scriptSeconds(`${s} [pause 1.5] ${s}`, 160), 61.5);
+});
 
 test('what Hasami made itself is not footage', () => {
   for (const n of ['scenes-1.mp4', 'graphic-593f85d891.mp4', 'narration-1.wav', 'photo.jpg'])

@@ -38,7 +38,7 @@ import { findReveals, makeScore, writeStereoWav } from './score.js';
 import { eventsFromScenes, placeSfx, writeKit } from './sfx.js';
 import { spellAs } from './spell.js';
 import { transcribe, transcriberStatus } from './transcribe.js';
-import { estimateWords, speak, spokenText, voiceStatus } from './tts.js';
+import { estimateWords, scriptSeconds, speak, spokenText, voiceStatus } from './tts.js';
 import { exists } from './util.js';
 
 const noop = () => {};
@@ -440,6 +440,25 @@ export async function createFromWords(projectDir, emit = noop, opts = {}) {
       });
       script = String(again?.data.script || '').trim() || script;
     }
+  }
+  // The length that was asked for, measured and not trusted: writers run long.
+  const wpm = ctx.style.values.pace?.words_per_minute || 160;
+  const goal = Number(s.seconds);
+  if (goal >= 5 && !ownNarration(ctx.media) && scriptSeconds(script, wpm) > goal * 1.15) {
+    emit({ step: 'script', state: 'working', text: `Cutting the script to about ${Math.round(goal)} seconds` });
+    const shorter = await planScript(
+      {
+        ...ctx,
+        previous: script,
+        too_long: `It takes about ${Math.round(scriptSeconds(script, wpm))} seconds to read and should take ${Math.round(goal)}: about ${Math.round((goal * wpm) / 60)} words with the pauses counted in.`,
+      },
+      { provider, signal: opts.signal }
+    ).catch((err) => {
+      if (opts.signal?.aborted) throw err;
+      return null; // a long script is still a script
+    });
+    const cut = String(shorter?.data.script || '').trim();
+    if (cut && scriptSeconds(cut, wpm) < scriptSeconds(script, wpm)) script = cut;
   }
   learnTiming('script_s', (Date.now() - writing) / 1000);
   if (applyPalette(projectDir, s.spine?.palette)) ctx = await context(projectDir, noop);

@@ -18,6 +18,9 @@
 - Films with a busy main character can be built. The work doubled with every movement a person made, so somebody with a dozen of them never got ready.
 - When the AI stops answering near the end of its repairs, the best film so far is made instead of nothing, and a used-up plan is called that and not "signed out".
 - Asking for a first cut again in a project made from words makes a new video from the words. It used to cut up the old one as if it were footage.
+- Videos come out much closer to the length you ask for. The script is measured before it is recorded, and cut when it runs long.
+- Trees are trees. The AI was never told that Hasami can grow them (and grass, rocks, gravel and water), so it made them from balls.
+- The camera is checked all through a shot, so it no longer slips through somebody between two looks.
 - Doors stand in their doorways: a door given where its hole in the wall begins is moved to the middle of it.
 - `hasami film look` and `hasami film apply` take a film plan written by hand or by your own agent, and film only the shots that changed.
 - The README says exactly what Hasami fetches from the internet.

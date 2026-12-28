@@ -255,7 +255,7 @@ def bumps(step=6):
         what = {'through': "'s %s %s through %s" % (parts, 'go' if len(g['parts']) > 1 else 'goes', g['o']), 'moves': ' moves through ' + g['o'], 'above': ' stands %.0f cm above %s' % (g['size'] * 100, g['o']), 'deep in': ' stands %.0f cm deep in %s' % (-g['size'] * 100, g['o']), 'self': "'s %s hand is inside their own body" % parts, 'neck': "'s head is turned %.0f degrees against the chest. A neck stops at about 80: turn the body too" % g['size']}.get(what, what)
         (bad if g['must'] > (0 if ' moves through' in what else 1) else look).append("Shot '%s', frame %s: %s%s.%s" % (sn, spans(sorted(set(g['f'])), step + 2), who, what, ' A walk is made for flat ground: give every foot its own step with stand_on().' if feet else ''))
     return bad, look[:24] + (['and %d more like these' % (len(look) - 24)] if len(look) > 24 else [])
-BREAKS = dict(solid=r'through|inside each other|inside their own|is underneath|deep in', jump=r' jumps | slides ', weight=r'sits on nothing|stays in the air|nothing under it|floats|cm above|in one hand', cause=r"nobody's hand", together=r'stays behind', still=r'only stands? there')
+BREAKS = dict(solid=r'through|camera is inside|inside each other|inside their own|is underneath|deep in', jump=r' jumps | slides ', weight=r'sits on nothing|stays in the air|nothing under it|floats|cm above|in one hand', cause=r"nobody's hand", together=r'stays behind', still=r'only stands? there')
 def on_purpose(bad, look):
     """What the story means to be impossible is not a fault. It is still said, so somebody can see that it looks meant."""
     import re; out = [[], []]
@@ -393,6 +393,16 @@ def floating(st):
         if low is None: out.append("'%s' at %.1f, %.1f, %.1f has nothing under it." % (o.name, *o.matrix_world.translation))
         elif low[1] > .06: out.append("'%s' at %.1f, %.1f, %.1f floats %.2f m above '%s'." % (o.name, *o.matrix_world.translation, low[1], low[0].name))
     return out
+def lollipops(st):
+    """A big ball on a pole, meant as a tree."""
+    O = [(o, [o.matrix_world @ V(c) for c in o.bound_box]) for o in st.objects if o.type == 'MESH' and not o.hide_render and o.name.split('.')[0] in ('ball', 'rod', 'lathe')]; n = 0
+    for o, b in O:
+        c = sum(b, V((0, 0, 0))) / 8; r = max(o.dimensions) / 2
+        if not o.name.startswith('ball') or r < .7: continue
+        for q, e in O:
+            t = max(v.z for v in e); m = sum(e, V((0, 0, 0))) / 8
+            if not q.name.startswith('ball') and (m.xy - c.xy).length < r * .4 and c.z - r * 1.15 < t < c.z + r and min(v.z for v in e) < c.z - r * 1.2: n += 1; break
+    return ["%d big ball%s on a pole: nobody takes that for a tree. Use tree(at, h, kind='leafy'), with another seed for each." % (n, '' if n == 1 else 's, each')] if n else []
 def between(s, f):
     """What stands between the camera and the thing the shot looks at, if anything."""
     ready(s, f); p, q, d = K.camera_at(s, f); st = s.stage; dg = K.dg(st); a = p.copy(); v = (q - p).normalized(); L = (q - p).length; hid = hidden(s)
@@ -413,14 +423,18 @@ def inspect():
         n = (s.stop - s.start + 1) / FPS
         if n < 1.4: bad.append("Shot '%s' lasts %.1f seconds. Give it at least 2, or fold it into its neighbour." % (s.name, n))
         elif n < 2: look.append("Shot '%s' lasts only %.1f seconds." % (s.name, n))
-        clear = True
+        clear, lost = True, False
         for f in sorted({s.start + 1, *(round(s.start + (s.stop - s.start) * q / 4) for q in (1, 2, 3)), s.stop - 1}):
             o, t = between(s, f)
             for g, x in pierced(s, f): H.setdefault((s.name, g[0], g[1].name), (f, called(x)))
-            if clear and t: bad.append("Shot '%s', frame %d: the camera is inside or touching %s." % (s.name, f, called(t))); clear = False
+            if clear and t: bad.append("Shot '%s', frame %d: the camera is inside or touching %s." % (s.name, f, called(t))); clear, lost = False, True
             elif clear and o: look.append("Shot '%s', frame %d: %s stands %.1f m in front of the camera, before what the shot looks at." % (s.name, f, called(o[0]), o[1])); clear = False
             for p, what, must in misplaced(s, f): W.setdefault((p.name, what, must), []).append((s.name, f))
-        if s.stage.name not in seen: seen.add(s.stage.name); look += floating(s.stage)
+        if not lost:      # between those moments the camera or somebody else may have moved into the other
+            for f in range(s.start, s.stop + 1, 5):
+                o, t = between(s, f); t = t or (o[0] if o and o[1] < .3 else None)
+                if t: bad.append("Shot '%s', frame %d: the camera is inside or touching %s. It films from there for a moment, so the picture is lost. Move the camera's path or whatever is in it." % (s.name, f, called(t))); break
+        if s.stage.name not in seen: seen.add(s.stage.name); look += floating(s.stage); bad += lollipops(s.stage)
     for (sn, n, o), (f, x) in H.items(): look.append("Shot '%s', frame %d: '%s' in %s's hand goes through %s." % (sn, f, o, n, x))
     for (n, what, must), at in W.items(): (bad if must else look).append("%s: %s, shot '%s' frame %d%s." % (n, what, *at[0], ' and later' if len(at) > 1 else ''))
     if len(S) > max(4, FILM['frames'] / FPS / 2.8): look.append('%d shots in %.0f seconds is a lot. Fewer, longer shots look more like a documentary.' % (len(S), FILM['frames'] / FPS))
